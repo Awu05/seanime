@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Seanime</string>
+
+    <string name="setup_title">Connect to your Seanime server</string>
+    <string name="setup_subtitle">Enter the address you use to open Seanime in a browser, for example http://192.168.1.10:43211</string>
+    <string name="setup_hint">Server address</string>
+    <string name="setup_connect">Connect</string>
+    <string name="setup_checking">Checking…</string>
+    <string name="setup_error_empty">Enter a server address</string>
+    <string name="setup_error_invalid">That doesn\'t look like a valid address</string>
+    <string name="setup_error_unreachable">Couldn\'t reach a Seanime server at %1$s (%2$s)</string>
+
+    <string name="error_title">Can\'t reach the server</string>
+    <string name="error_retry">Retry</string>
+    <string name="error_change_server">Change server</string>
+
+    <string name="shortcut_change_server">Change server</string>
+    <string name="no_app_for_link">No app can open this link</string>
+
+    <string name="media_previous_episode">Previous episode</string>
+    <string name="media_next_episode">Next episode</string>
+    <string name="media_seek_back">Back 10 seconds</string>
+    <string name="media_seek_forward">Forward 10 seconds</string>
+    <!-- %1$s is the chapter label from the web player, e.g. "Intro" or "Ending". -->
+    <string name="media_skip_chapter">Skip %1$s</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+</resources>
