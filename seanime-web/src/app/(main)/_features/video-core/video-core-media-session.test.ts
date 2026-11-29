@@ -214,7 +214,7 @@ describe("VideoCoreMediaSessionManager", () => {
 
         video.dispatchEvent(new Event("play"))
 
-        expect(session.calls.setActionHandler - before).toBe(5) // one registration per action
+        expect(session.calls.setActionHandler - before).toBe(7) // one registration per action, incl. previous/next track
     })
 
     it("does not rebuild metadata on every resume while it already owns the session", () => {
@@ -227,6 +227,139 @@ describe("VideoCoreMediaSessionManager", () => {
         video.dispatchEvent(new Event("play"))
 
         expect(session.calls.metadata).toBe(before)
+    })
+
+    it("offers previous/next track only when there is an episode to go to", () => {
+        const { manager } = newManager(fakeVideo(100))
+        const requests: string[] = []
+        manager.on("media-previous-request", () => requests.push("previous"))
+        manager.on("media-next-request", () => requests.push("next"))
+        manager.activate()
+
+        expect(session.handlers.get("previoustrack") ?? null).toBeNull()
+        expect(session.handlers.get("nexttrack") ?? null).toBeNull()
+
+        manager.setTrackAvailability({ previous: false, next: true })
+        expect(session.handlers.get("previoustrack") ?? null).toBeNull()
+        press("nexttrack")
+
+        manager.setTrackAvailability({ previous: true, next: false })
+        expect(session.handlers.get("nexttrack") ?? null).toBeNull()
+        press("previoustrack")
+
+        expect(requests).toEqual(["next", "previous"])
+    })
+
+    it("keeps track availability set before activation", () => {
+        const { manager } = newManager(fakeVideo(100))
+        manager.setTrackAvailability({ previous: true, next: true })
+
+        manager.activate()
+
+        expect(session.handlers.get("previoustrack")).toBeTypeOf("function")
+        expect(session.handlers.get("nexttrack")).toBeTypeOf("function")
+    })
+
+    it("a player that doesn't own the session leaves the track handlers alone", () => {
+        const other = newManager(fakeVideo(0))
+        const owner = newManager(fakeVideo(100))
+        other.manager.activate()
+        owner.manager.activate()
+
+        owner.manager.setTrackAvailability({ previous: false, next: true })
+        other.manager.setTrackAvailability({ previous: false, next: false })
+
+        expect(session.handlers.get("nexttrack")).toBeTypeOf("function")
+    })
+
+    it("clears the track handlers when the last active player deactivates", () => {
+        const { manager } = newManager(fakeVideo(100))
+        manager.setTrackAvailability({ previous: true, next: true })
+        manager.activate()
+
+        manager.deactivate()
+
+        expect(session.handlers.get("previoustrack")).toBeNull()
+        expect(session.handlers.get("nexttrack")).toBeNull()
+    })
+
+    describe("skip intro / ending (seanimeSetSkip extension)", () => {
+        type SkipCall = { label: string } | null
+        let skipCalls: SkipCall[]
+        let skipHandler: (() => void) | null
+
+        beforeEach(() => {
+            skipCalls = []
+            skipHandler = null
+            ;(session as any).seanimeSetSkip = (info: SkipCall, handler: (() => void) | null) => {
+                skipCalls.push(info)
+                skipHandler = handler
+            }
+        })
+
+        it("publishes the skip chapter and seeks to its end when pressed", () => {
+            const { manager, seeks } = newManager(fakeVideo(30))
+            manager.activate()
+
+            manager.setSkipChapter({ label: "Intro", end: 95 })
+            expect(skipCalls.at(-1)).toEqual({ label: "Intro" })
+
+            skipHandler?.()
+            expect(seeks).toEqual([95])
+        })
+
+        it("clears the skip button when the chapter is over", () => {
+            const { manager } = newManager(fakeVideo(30))
+            manager.activate()
+            manager.setSkipChapter({ label: "Intro", end: 95 })
+
+            manager.setSkipChapter(null)
+
+            expect(skipCalls.at(-1)).toBeNull()
+            expect(skipHandler).toBeNull()
+        })
+
+        it("does not republish an unchanged skip chapter", () => {
+            const { manager } = newManager(fakeVideo(30))
+            manager.activate()
+            manager.setSkipChapter({ label: "Intro", end: 95 })
+            const count = skipCalls.length
+
+            manager.setSkipChapter({ label: "Intro", end: 95 })
+
+            expect(skipCalls.length).toBe(count)
+        })
+
+        it("publishes a skip chapter set before activation, and clears it on deactivation", () => {
+            const { manager } = newManager(fakeVideo(30))
+            manager.setSkipChapter({ label: "Ending", end: 1380 })
+
+            manager.activate()
+            expect(skipCalls.at(-1)).toEqual({ label: "Ending" })
+
+            manager.deactivate()
+            expect(skipCalls.at(-1)).toBeNull()
+        })
+
+        it("a player that doesn't own the session leaves the skip button alone", () => {
+            const other = newManager(fakeVideo(0))
+            const owner = newManager(fakeVideo(30))
+            other.manager.activate()
+            owner.manager.activate()
+
+            owner.manager.setSkipChapter({ label: "Intro", end: 95 })
+            other.manager.setSkipChapter(null)
+
+            expect(skipCalls.at(-1)).toEqual({ label: "Intro" })
+        })
+
+        it("does nothing in browsers without the extension", () => {
+            delete (session as any).seanimeSetSkip
+            const { manager } = newManager(fakeVideo(30))
+            manager.activate()
+
+            expect(() => manager.setSkipChapter({ label: "Intro", end: 95 })).not.toThrow()
+        })
     })
 
     it("still works when the browser rejects an action it doesn't support", () => {

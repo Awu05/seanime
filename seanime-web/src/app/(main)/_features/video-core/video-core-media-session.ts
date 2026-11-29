@@ -8,6 +8,22 @@ export const vc_mediaSessionManager = atom<VideoCoreMediaSessionManager | null>(
 
 const actions = ["play", "pause", "seekforward", "seekbackward", "seekto"] as const
 
+// Registered only while there is an episode to go to, so the system / PiP controls show the
+// previous and next buttons exactly when the player's own buttons are shown.
+const trackActions = ["previoustrack", "nexttrack"] as const
+
+export type VideoCoreMediaSessionTracks = { previous: boolean, next: boolean }
+
+// The chapter the player offers to skip (its "Skip Intro" / "Skip Ending" button).
+export type VideoCoreMediaSessionSkip = { label: string, end: number }
+
+// Not part of the Media Session API: the Seanime Android app's WebView adds
+// navigator.mediaSession.seanimeSetSkip() so it can show a skip button in its PiP window.
+// Browsers don't have it, so this is a no-op there.
+type SeanimeSkipExtension = {
+    seanimeSetSkip?: (info: { label: string } | null, handler: (() => void) | null) => void
+}
+
 const DEFAULT_SEEK_OFFSET = 10
 
 // navigator.mediaSession holds one set of action handlers for the whole page, but several
@@ -23,6 +39,8 @@ export class VideoCoreMediaSessionManager {
     private video: HTMLVideoElement | null = null
     private playbackInfo: VideoCore_VideoPlaybackInfo | null = null
     private isActive = false
+    private tracks: VideoCoreMediaSessionTracks = { previous: false, next: false }
+    private skip: VideoCoreMediaSessionSkip | null = null
     private videoController: AbortController | null = null
     private eventTarget = new EventTarget()
 
@@ -45,6 +63,26 @@ export class VideoCoreMediaSessionManager {
         this.playbackInfo = playbackInfo
         if (this.isActive) {
             this.updateMetadata()
+        }
+    }
+
+    // Whether there is a previous / next episode. Dispatches "media-previous-request" and
+    // "media-next-request" when the corresponding system button is pressed.
+    setTrackAvailability(tracks: VideoCoreMediaSessionTracks) {
+        if (tracks.previous === this.tracks.previous && tracks.next === this.tracks.next) return
+        this.tracks = { previous: tracks.previous, next: tracks.next }
+        if (this.isOwner()) {
+            this.setupTrackHandlers()
+        }
+    }
+
+    // The chapter currently offered for skipping, or null. Pressing the system skip button
+    // dispatches "media-seek-request" to the chapter's end, like the on-screen button.
+    setSkipChapter(skip: VideoCoreMediaSessionSkip | null) {
+        if (skip?.label === this.skip?.label && skip?.end === this.skip?.end) return
+        this.skip = skip ? { label: skip.label, end: skip.end } : null
+        if (this.isOwner()) {
+            this.publishSkip()
         }
     }
 
@@ -147,9 +185,10 @@ export class VideoCoreMediaSessionManager {
 
         navigator.mediaSession.playbackState = "none"
 
-        for (const action of actions) {
+        for (const action of [...actions, ...trackActions]) {
             setActionHandlerSafe(action, null)
         }
+        setSkipSafe(null, null)
 
         navigator.mediaSession.metadata = new MediaMetadata({
             title: "",
@@ -221,6 +260,24 @@ export class VideoCoreMediaSessionManager {
         for (const action of actions) {
             setActionHandlerSafe(action, handleAction)
         }
+        this.setupTrackHandlers()
+        this.publishSkip()
+    }
+
+    private publishSkip() {
+        const skip = this.skip
+        if (!skip) {
+            setSkipSafe(null, null)
+            return
+        }
+        setSkipSafe({ label: skip.label }, () => this.dispatch("media-seek-request", { seekTime: skip.end }))
+    }
+
+    private setupTrackHandlers() {
+        if (!("mediaSession" in navigator)) return
+
+        setActionHandlerSafe("previoustrack", this.tracks.previous ? () => this.dispatch("media-previous-request") : null)
+        setActionHandlerSafe("nexttrack", this.tracks.next ? () => this.dispatch("media-next-request") : null)
     }
 
     private handleAction(details: MediaSessionActionDetails) {
@@ -297,6 +354,17 @@ function setActionHandlerSafe(action: MediaSessionAction, handler: MediaSessionA
     }
     catch (err) {
         log.warning(`Media session action "${action}" is not supported`, err)
+    }
+}
+
+function setSkipSafe(info: { label: string } | null, handler: (() => void) | null) {
+    const ext = (navigator.mediaSession as MediaSession & SeanimeSkipExtension).seanimeSetSkip
+    if (typeof ext !== "function") return
+    try {
+        ext.call(navigator.mediaSession, info, handler)
+    }
+    catch (err) {
+        log.warning("Failed to publish the skip chapter", err)
     }
 }
 
