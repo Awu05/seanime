@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.18
+
+- 🎉 Android: New Android app that connects to your Seanime server (attached to each release as `seanime-<version>_Android.apk`)
+  - Media notification, lock-screen and headset controls: play/pause, ±10s, seeking, previous/next episode
+  - Picture-in-Picture with a Skip Intro / Skip Ending button
+  - Opens streams in external players (mpv, VLC, ...) through the External player link setting
+- ⚡️ Video player: Media keys, the OS media overlay and Picture-in-Picture now have previous/next episode buttons when there is an episode to go to
+
 ## v4.8.17
 
 - 🦺 Video player: The Picture-in-Picture skip back/forward 10s buttons now work, with or without subtitles

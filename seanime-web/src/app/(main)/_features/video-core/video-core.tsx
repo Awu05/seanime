@@ -1324,6 +1324,15 @@ export function VideoCore(props: VideoCoreProps) {
                 const { seekTime } = (event as CustomEvent).detail
                 action({ type: "seekTo", payload: { time: seekTime } })
             })
+
+            // System / PiP / headset previous and next buttons. Read through a ref because the
+            // manager outlives the render that created it.
+            manager.on("media-previous-request", () => {
+                playEpisodeRef.current("previous")
+            })
+            manager.on("media-next-request", () => {
+                playEpisodeRef.current("next")
+            })
             manager.setPlaybackInfo(state.playbackInfo!)
             manager.setVideo(v!)
             return manager
@@ -1387,7 +1396,9 @@ export function VideoCore(props: VideoCoreProps) {
         checkVideoCompleted("seeked")
     }
 
-    const { playEpisode, isGlobalPlaylistActive } = useVideoCorePlaylist(onTerminateStream)
+    const { playEpisode, isGlobalPlaylistActive, hasPreviousEpisode, hasNextEpisode } = useVideoCorePlaylist(onTerminateStream)
+    const playEpisodeRef = React.useRef(playEpisode)
+    playEpisodeRef.current = playEpisode
     const handleEnded = (e: React.SyntheticEvent<HTMLVideoElement>) => {
         log.info("Video ended")
         checkVideoCompleted("ended")
@@ -1649,6 +1660,18 @@ export function VideoCore(props: VideoCoreProps) {
             mediaSessionManager.deactivate()
         }
     }, [mediaSessionManager, videoRef.current, state.playbackInfo, state.active, playEpisode])
+
+    // Show previous / next in the system media controls only when the player's own buttons are shown.
+    React.useEffect(() => {
+        mediaSessionManager?.setTrackAvailability({ previous: hasPreviousEpisode, next: hasNextEpisode })
+    }, [mediaSessionManager, hasPreviousEpisode, hasNextEpisode])
+
+    // Offer the "Skip Intro" / "Skip Ending" button in the Android app's PiP window too, for as
+    // long as the player offers it on screen.
+    const skipChapter = useAtomValue(vc_skipChapter)
+    React.useEffect(() => {
+        mediaSessionManager?.setSkipChapter(skipChapter ? { label: skipChapter.label, end: skipChapter.end } : null)
+    }, [mediaSessionManager, skipChapter])
 
     // The player put in Picture-in-Picture owns the media session, so the PiP window's ±10s buttons
     // (which Chrome sends as "seekto") reach it. With subtitles on, PiP shows a canvas proxy that

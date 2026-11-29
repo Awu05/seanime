@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Seanime's UI is dark, so the shell is always dark to avoid a white flash on load. -->
+    <style name="Theme.Seanime" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/seanime_primary</item>
+        <item name="android:windowBackground">@color/seanime_bg</item>
+        <item name="android:statusBarColor">@color/seanime_bg</item>
+        <item name="android:navigationBarColor">@color/seanime_bg</item>
+    </style>
+</resources>

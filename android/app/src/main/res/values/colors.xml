@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="seanime_bg">#FF0C0C0C</color>
+    <color name="seanime_surface">#FF161616</color>
+    <color name="seanime_primary">#FF7F5AF0</color>
+    <color name="seanime_on_bg">#FFEDEDED</color>
+    <color name="seanime_muted">#FF9A9A9A</color>
+</resources>
