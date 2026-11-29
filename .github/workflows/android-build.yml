@@ -56,10 +56,32 @@ jobs:
           else
             VERSION="0.1.0"
           fi
-          # versionCode must grow with every release: 3.5.2 -> 3005002
-          IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
+          # versionCode must grow with every release, and a pre-release must sort
+          # below its final release:
+          #   (major*1000000 + minor*1000 + patch) * 100 + stage
+          #   stage: alpha.N -> N, beta.N -> 30+N, rc.N -> 60+N (N up to 29), final -> 99
+          #   4.9.0-beta.2 -> 400900032, 4.9.0 -> 400900099
+          # (Releases before 4.8.20 used major*1000000 + minor*1000 + patch, which
+          # is always lower, so updates from them still work.)
+          BASE="${VERSION%%-*}"
+          SUFFIX=""
+          [[ "$VERSION" == *-* ]] && SUFFIX="${VERSION#*-}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$BASE"
           if [[ "$MAJOR" =~ ^[0-9]+$ && "${MINOR:-0}" =~ ^[0-9]+$ && "${PATCH:-0}" =~ ^[0-9]+$ ]]; then
-            VERSION_CODE=$(( 10#$MAJOR * 1000000 + 10#${MINOR:-0} * 1000 + 10#${PATCH:-0} ))
+            if [ -z "$SUFFIX" ]; then
+              STAGE=99
+            else
+              N=$(grep -oE '[0-9]+' <<< "$SUFFIX" | head -n 1)
+              N=$(( 10#${N:-0} ))
+              (( N > 29 )) && N=29
+              case "$SUFFIX" in
+                alpha*) STAGE=$N ;;
+                beta*)  STAGE=$(( 30 + N )) ;;
+                rc*)    STAGE=$(( 60 + N )) ;;
+                *)      STAGE=0 ;;
+              esac
+            fi
+            VERSION_CODE=$(( (10#$MAJOR * 1000000 + 10#${MINOR:-0} * 1000 + 10#${PATCH:-0}) * 100 + STAGE ))
           else
             VERSION_CODE=1
           fi
@@ -76,8 +98,11 @@ jobs:
         run: |
           CURRENT_TAG="v$VERSION"
           REF_TAG=""
-          for tag in $(gh release list --exclude-drafts --limit 50 --json tagName --jq '.[].tagName'); do
+          for tag in $(gh release list --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName'); do
             [ "$tag" = "$CURRENT_TAG" ] && continue
+            # A stable release never reuses a pre-release's APK (its versionCode
+            # would be lower than this release's).
+            [[ "$VERSION" != *-* && "$tag" == *-* ]] && continue
             ASSETS=$(gh release view "$tag" --json assets --jq '.assets[].name')
             # Both the APK and its update manifest, so the manifest can be carried forward.
             if grep -qE '_Android\.apk$' <<< "$ASSETS" && grep -qE '_Android\.json$' <<< "$ASSETS"; then

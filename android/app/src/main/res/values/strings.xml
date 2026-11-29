@@ -24,6 +24,10 @@
     <string name="media_seek_forward">Forward 10 seconds</string>
     <!-- %1$s is the chapter label from the web player, e.g. "Intro" or "Ending". -->
     <string name="media_skip_chapter">Skip %1$s</string>
+    <string name="download_saved">Saved</string>
+    <string name="download_failed">Couldn\'t save the file</string>
+    <string name="download_started">Downloading %1$s…</string>
+
     <string name="update_permission_title">Seanime %1$s is available</string>
     <string name="update_permission_message">To install updates, allow Seanime to install apps. You only need to do this once.</string>
     <string name="update_permission_open">Open settings</string>

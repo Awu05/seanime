@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.20
+
+- 🦺 Android: Downloads from the web UI (logs, profiles, issue reports) now work and open a "Save as" screen; other downloads go to the Downloads folder
+- 🦺 Android: Servers behind a login proxy (Authelia, Authentik, Cloudflare Access, ...) now work; the login page stays in the app
+- 🦺 Android: Fixed a crash on launch with an IPv6 server address
+- 🦺 Android: After changing server, Back no longer returns to the old server
+- 🦺 Android: Closing the Picture-in-Picture window now pauses the video
+- 🦺 Android: Cancelling an update no longer asks again right away (it waits until the next start), and on Android 12+ updates after the first one install without a prompt
+- 🦺 Video player: Previous/next episode buttons and shortcuts now follow the global playlist when one is active
+- 🏗️ Releases: A failed Android build no longer holds back the rest of the release
+
 ## v4.8.19
 
 - ✨ Android: The app now updates itself. On start and resume it checks for a new release, then downloads, verifies and installs the update (never while a video is playing)

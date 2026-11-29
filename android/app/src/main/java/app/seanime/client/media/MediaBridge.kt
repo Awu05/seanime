@@ -3,10 +3,10 @@ package app.seanime.client.media
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Looper
 import android.util.Log
 import android.webkit.WebView
+import app.seanime.client.ServerPrefs
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -84,7 +84,7 @@ object MediaBridge {
         detachScripts()
         this.webView = webView
 
-        val origin = originOf(server) ?: return
+        val origin = ServerPrefs.originOf(server) ?: return
         val rules = setOf(origin)
 
         WebViewCompat.addWebMessageListener(webView, JS_OBJECT, rules) { _, message, _, isMainFrame, _ ->
@@ -163,14 +163,4 @@ object MediaBridge {
         val js = "window.__seanimeMediaSession && window.__seanimeMediaSession.dispatch(" +
             "${JSONObject.quote(action)}, $details)"
         webView?.evaluateJavascript(js, null)
-    }
-
-    /** "http://host:port" for origin rules (no trailing slash, no path). */
-    private fun originOf(server: String): String? {
-        val uri = Uri.parse(server)
-        val scheme = uri.scheme ?: return null
-        val host = uri.host ?: return null
-        val hostPart = if (host.contains(':')) "[$host]" else host
-        return if (uri.port != -1) "$scheme://$hostPart:${uri.port}" else "$scheme://$hostPart"
-    }
-}
+    }}

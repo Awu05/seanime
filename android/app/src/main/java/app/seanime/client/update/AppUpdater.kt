@@ -37,47 +37,58 @@ import java.security.MessageDigest
  *
  * On start/resume ([onResume]) it checks at most every [CHECK_INTERVAL_MS],
  * downloads a newer APK into the cache, verifies its SHA-256, and installs it
- * with PackageInstaller once [canInstallNow] says nothing is playing.
+ * with PackageInstaller once `canInstallNow` says nothing is playing.
+ *
+ * If the user cancels the install, says "Not now" to the permission dialog, or
+ * the install fails, that version is left alone until the app is started again
+ * (a newer version is still offered).
  */
 object AppUpdater {
     private const val TAG = "AppUpdater"
     private const val CHECK_INTERVAL_MS = 15 * 60 * 1000L
     private const val MANIFEST_SUFFIX = "_Android.json"
     const val ACTION_INSTALL_STATUS = "app.seanime.client.INSTALL_STATUS"
+    const val EXTRA_VERSION_CODE = "app.seanime.client.extra.VERSION_CODE"
 
     data class Update(val versionCode: Long, val versionName: String, val apkUrl: String, val sha256: String)
 
     private var lastCheckAt = 0L
-    private var job: Job? = null
+    private var checkJob: Job? = null
+    private var installJob: Job? = null
 
     /** A verified, downloaded update waiting for a good moment to install. */
     private var ready: Pair<Update, File>? = null
 
-    /** Versions for which the user said "Not now" to the install-permission dialog (this run only). */
-    private val permissionDeclined = mutableSetOf<Long>()
+    /** PackageInstaller session committed and not finished yet (e.g. waiting for the user to confirm). */
+    private var inFlightSessionId: Int? = null
+
+    /** Versions not to offer again in this run: cancelled, failed, or "Not now". */
+    private val skipped = mutableSetOf<Long>()
 
     private val enabled: Boolean
         get() = !BuildConfig.DEBUG && BuildConfig.UPDATE_REPO.isNotBlank()
 
     fun onResume(activity: AppCompatActivity, canInstallNow: () -> Boolean) {
-        if (!enabled || job?.isActive == true) return
+        if (!enabled) return
+        clearFinishedSession(activity)
 
-        // Already downloaded: just try to install (e.g. back from the permission screen).
+        // Drop a download that is no longer newer (installed meanwhile) or was deleted.
         ready?.let { (update, file) ->
-            if (update.versionCode > installedVersionCode(activity) && file.exists()) {
-                maybeInstall(activity, update, file, canInstallNow)
-                return
-            }
-            ready = null
+            if (update.versionCode <= installedVersionCode(activity) || !file.exists()) ready = null
         }
+        // Already downloaded: try to install (e.g. back from the permission screen).
+        ready?.let { (update, file) -> maybeInstall(activity, update, file, canInstallNow) }
 
+        // Keep checking for newer releases even while an update is waiting.
+        if (checkJob?.isActive == true) return
         val now = SystemClock.elapsedRealtime()
         if (lastCheckAt != 0L && now - lastCheckAt < CHECK_INTERVAL_MS) return
         lastCheckAt = now
 
-        job = activity.lifecycleScope.launch {
+        checkJob = activity.lifecycleScope.launch {
             try {
                 val update = withContext(Dispatchers.IO) { findUpdate(activity) } ?: return@launch
+                if (ready?.first?.versionCode == update.versionCode) return@launch
                 Log.i(TAG, "Update available: ${update.versionName} (${update.versionCode})")
                 val file = withContext(Dispatchers.IO) { download(activity, update) }
                 ready = update to file
@@ -88,10 +99,29 @@ object AppUpdater {
         }
     }
 
+    /** Called by [InstallResultReceiver] when a session finishes or needs the user. */
+    fun onInstallResult(versionCode: Long, status: Int) {
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> Unit // still in flight
+            PackageInstaller.STATUS_SUCCESS -> inFlightSessionId = null
+            else -> {
+                // Cancelled or failed: don't ask again until the next start.
+                inFlightSessionId = null
+                if (versionCode > 0) skipped += versionCode
+            }
+        }
+    }
+
     // --- Check & download --------------------------------------------------------
 
     private fun installedVersionCode(context: Context): Long =
         PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
+
+    /** Forgets a session that no longer exists (finished without us hearing back). */
+    private fun clearFinishedSession(context: Context) {
+        val id = inFlightSessionId ?: return
+        if (context.packageManager.packageInstaller.getSessionInfo(id) == null) inFlightSessionId = null
+    }
 
     /** The latest release's update if its APK is newer than this one, else null. Also clears old downloads. */
     private fun findUpdate(context: Context): Update? {
@@ -190,13 +220,14 @@ object AppUpdater {
         file: File,
         canInstallNow: () -> Boolean,
     ) {
+        if (update.versionCode in skipped) return
+        if (inFlightSessionId != null || installJob?.isActive == true) return
         // Installing restarts the app, so never interrupt playback; try again on a later resume.
         if (!canInstallNow()) {
             Log.i(TAG, "Update ${update.versionName} ready; waiting until nothing is playing")
             return
         }
         if (!activity.packageManager.canRequestPackageInstalls()) {
-            if (update.versionCode in permissionDeclined) return
             MaterialAlertDialogBuilder(activity)
                 .setTitle(activity.getString(R.string.update_permission_title, update.versionName))
                 .setMessage(R.string.update_permission_message)
@@ -208,44 +239,57 @@ object AppUpdater {
                         ),
                     )
                 }
-                .setNegativeButton(R.string.update_permission_later) { _, _ ->
-                    permissionDeclined += update.versionCode
-                }
+                .setNegativeButton(R.string.update_permission_later) { _, _ -> skipped += update.versionCode }
+                .setOnCancelListener { skipped += update.versionCode }
                 .show()
             return
         }
 
-        try {
-            install(activity, file)
-            Toast.makeText(activity, activity.getString(R.string.update_installing, update.versionName), Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Log.w(TAG, "Couldn't start the update install", e)
+        installJob = activity.lifecycleScope.launch {
+            try {
+                // Copying the APK into the session is disk work: keep it off the main thread.
+                inFlightSessionId = withContext(Dispatchers.IO) { install(activity, file, update.versionCode) }
+                Toast.makeText(activity, activity.getString(R.string.update_installing, update.versionName), Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't start the update install", e)
+                skipped += update.versionCode
+            }
         }
     }
 
-    private fun install(context: Context, file: File) {
+    /** Writes the APK into a new PackageInstaller session and commits it. Returns the session id. */
+    private fun install(context: Context, file: File, versionCode: Long): Int {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
-            // Android 12+: once Seanime installed itself, later updates can go
-            // through without a prompt. The first one still asks.
+            // Android 12+: once Seanime installed itself, later updates go through
+            // without a prompt (needs UPDATE_PACKAGES_WITHOUT_USER_ACTION). The first one still asks.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
         }
         val sessionId = installer.createSession(params)
-        installer.openSession(sessionId).use { session ->
+        val session = installer.openSession(sessionId)
+        try {
             session.openWrite("seanime.apk", 0, file.length()).use { out ->
                 file.inputStream().use { it.copyTo(out) }
                 session.fsync(out)
             }
-            val status = Intent(context, InstallResultReceiver::class.java).setAction(ACTION_INSTALL_STATUS)
+            val status = Intent(context, InstallResultReceiver::class.java)
+                .setAction(ACTION_INSTALL_STATUS)
+                .putExtra(EXTRA_VERSION_CODE, versionCode)
             // The system adds the result as extras, so this has to be mutable.
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
             val pending = PendingIntent.getBroadcast(context, sessionId, status, flags)
             session.commit(pending.intentSender)
+            session.close()
+            return sessionId
+        } catch (e: Exception) {
+            // Don't leave a staged copy of the APK behind.
+            session.abandon()
+            throw e
         }
     }
 }

@@ -308,6 +308,13 @@ jobs:
   release:
     runs-on: ubuntu-latest
     needs: [ build-server, build-electron, build-docker, build-android ]
+    # Waits for build-android but doesn't depend on it: if the Android build
+    # fails, the release still goes out (without the APK; see "Move Android APK").
+    if: >-
+      ${{ !cancelled()
+      && needs.build-server.result == 'success'
+      && needs.build-electron.result == 'success'
+      && needs.build-docker.result == 'success' }}
 
     steps:
       - name: Checkout code

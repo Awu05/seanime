@@ -344,8 +344,10 @@ export function useVideoCorePlaylist(onNoNextEpisode?: () => void) {
         playlistState,
         animeEntry: playlistState?.animeEntry,
         isGlobalPlaylistActive: !!globalCurrentPlaylist,
-        hasPreviousEpisode: !!playlistState?.previousEpisode && !isWatchPartyPeer,
-        hasNextEpisode: !!playlistState?.nextEpisode && !isWatchPartyPeer,
+        // Follow what playEpisode() will do: with a global playlist active it moves through the
+        // playlist, not the anime's own episodes.
+        hasPreviousEpisode: !isWatchPartyPeer && (globalCurrentPlaylist ? !!globalPlaylistPreviousEpisode : !!playlistState?.previousEpisode),
+        hasNextEpisode: !isWatchPartyPeer && (globalCurrentPlaylist ? !!globalPlaylistNextEpisode : !!playlistState?.nextEpisode),
         playEpisode,
     }
 }
