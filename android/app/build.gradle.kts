@@ -10,6 +10,10 @@ val appVersionCode = providers.gradleProperty("appVersionCode").map(String::toIn
 // Without them, release builds are unsigned (fine for checking the build, not installable).
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
 
+// GitHub repository ("owner/name") whose releases the app checks for updates.
+// CI passes the repository it runs in (-PupdateRepo=...). Empty disables the updater.
+val updateRepo = providers.gradleProperty("updateRepo").getOrElse("Awu05/seanime")
+
 android {
     namespace = "app.seanime.client"
     // core-ktx 1.19 needs compileSdk 37; Media3 1.11 needs 36.
@@ -21,6 +25,7 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
     signingConfigs {
@@ -56,6 +61,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 

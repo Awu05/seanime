@@ -44,6 +44,7 @@ import androidx.core.view.updateLayoutParams
 import androidx.media3.common.Player
 import app.seanime.client.databinding.ActivityMainBinding
 import app.seanime.client.media.MediaBridge
+import app.seanime.client.update.AppUpdater
 
 /** Hosts the Seanime web UI from the configured server in a WebView. */
 class MainActivity : AppCompatActivity() {
@@ -226,6 +227,10 @@ class MainActivity : AppCompatActivity() {
         customViewCallback = null
         setSystemBarsHidden(false)
         updatePipParams()
+        // An update downloaded during playback can install now that the video left fullscreen.
+        AppUpdater.onResume(this) {
+            customView == null && !isInPictureInPictureMode && !MediaBridge.isPlaying
+        }
     }
 
     // --- Picture-in-picture --------------------------------------------------
@@ -353,6 +358,11 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         binding.webView.onResume()
+        // Check for, download and install app updates. Installing restarts the
+        // app, so it waits while a video is playing, fullscreen or in PiP.
+        AppUpdater.onResume(this) {
+            customView == null && !isInPictureInPictureMode && !MediaBridge.isPlaying
+        }
     }
 
     // --- Layout ---------------------------------------------------------------

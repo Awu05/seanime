@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.19
+
+- ✨ Android: The app now updates itself. On start and resume it checks for a new release, then downloads, verifies and installs the update (never while a video is playing)
+  - The first update asks you to allow Seanime to install apps and to confirm the install; on Android 12+ later updates can install without a prompt
+  - Install this version manually once if you have v4.8.18, since that version can't update itself
+
 ## v4.8.18
 
 - 🎉 Android: New Android app that connects to your Seanime server (attached to each release as `seanime-<version>_Android.apk`)

@@ -96,6 +96,31 @@ To build from the command line, create the wrapper once with a local Gradle
 Debug builds install as `app.seanime.client.debug`, so they can sit next to a
 release build.
 
+## Updates
+
+The app updates itself from this repository's GitHub releases
+(`update/AppUpdater.kt`):
+
+- **When it checks:** on start and resume, at most every 15 minutes, using
+  `GET /repos/<owner>/<repo>/releases/latest`. CI sets the repository with
+  `-PupdateRepo`; the default is `Awu05/seanime`.
+- **When it updates:** if the release's `seanime-<version>_Android.json`
+  manifest has a higher `versionCode` than the installed app, it downloads the
+  APK into the cache and checks its SHA-256 against the manifest.
+- **How it installs:** through `PackageInstaller`. It waits while a video is
+  playing, fullscreen or in PiP, and tries again on the next resume or when the
+  video leaves fullscreen.
+- **The first time:**
+  - Android asks you to allow Seanime to install apps (the app explains this
+    and opens the setting).
+  - The first update also needs one tap to confirm, because a browser or file
+    manager did the original install.
+  - On Android 12+, later updates can install without a prompt, because
+    Seanime installed itself.
+- **After installing:** Android stops the app to replace it. Reopen it, or tap
+  "Open" in the installer.
+- **Debug builds:** the updater is off.
+
 ## Releases (CI)
 
 Every release (`.github/workflows/release-draft-new.yml`) attaches
@@ -103,10 +128,13 @@ Every release (`.github/workflows/release-draft-new.yml`) attaches
 (`.github/workflows/android-build.yml`) does one of two things:
 
 - If nothing under `android/` (or that workflow) changed since the most recent
-  release that has an APK, it copies that APK and renames it to the new
-  version. Its built-in version number stays the one it was built with.
+  release that has an APK and manifest, it copies both and renames them to the
+  new version. The manifest keeps the APK's real `versionCode`, so installed
+  apps don't "update" to the same APK.
 - Otherwise it builds a new signed APK, with `versionName` set to the release
-  version and `versionCode` = major·1000000 + minor·1000 + patch.
+  version and `versionCode` = major·1000000 + minor·1000 + patch. It also
+  writes `seanime-<version>_Android.json` with that `versionCode` and the
+  APK's SHA-256.
 
 ### Signing (one-time setup)
 
