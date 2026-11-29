@@ -42,7 +42,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.media3.common.Player
+import androidx.lifecycle.Lifecycle
 import app.seanime.client.databinding.ActivityMainBinding
+import app.seanime.client.download.DownloadHandler
 import app.seanime.client.media.MediaBridge
 import app.seanime.client.update.AppUpdater
 
@@ -57,6 +59,12 @@ class MainActivity : AppCompatActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
     private var mainFrameFailed = false
+
+    /** Set when the server changes, so the old server's pages leave the back stack once the new one loads. */
+    private var clearHistoryOnLoad = false
+
+    /** Saves files the web UI downloads (blob:/data: exports, http downloads). */
+    private val downloads = DownloadHandler(this)
 
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooser =
@@ -117,7 +125,10 @@ class MainActivity : AppCompatActivity() {
             val newServer = ServerPrefs.get(this) ?: return
             server = newServer
             MediaBridge.attach(this, binding.webView, server)
-            binding.webView.clearHistory()
+            downloads.attach(binding.webView, server)
+            // clearHistory() keeps the current entry, so it has to run once the
+            // new server's page is the current one (see onPageFinished).
+            clearHistoryOnLoad = true
             binding.webView.loadUrl(server)
         }
     }
@@ -148,10 +159,11 @@ class MainActivity : AppCompatActivity() {
 
         // Media notification / lock-screen controls for the web player.
         MediaBridge.attach(this, webView, server)
+        downloads.attach(webView, server)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                LinkRouter.intercept(this@MainActivity, server, request.url)
+                LinkRouter.intercept(this@MainActivity, server, request.url, request.isRedirect, view.url)
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 mainFrameFailed = false
@@ -160,6 +172,10 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 binding.errorView.isVisible = mainFrameFailed
                 CookieManager.getInstance().flush()
+                if (clearHistoryOnLoad && url != null && ServerPrefs.isSameOrigin(server, Uri.parse(url))) {
+                    clearHistoryOnLoad = false
+                    view.clearHistory()
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -212,9 +228,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Downloads (e.g. exported files) go to the browser / download manager.
-        webView.setDownloadListener { url, _, _, _, _ ->
-            LinkRouter.openExternally(this, Uri.parse(url))
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            downloads.onDownloadStart(url, userAgent, contentDisposition, mimeType)
         }
     }
 
@@ -227,9 +242,13 @@ class MainActivity : AppCompatActivity() {
         customViewCallback = null
         setSystemBarsHidden(false)
         updatePipParams()
-        // An update downloaded during playback can install now that the video left fullscreen.
-        AppUpdater.onResume(this) {
-            customView == null && !isInPictureInPictureMode && !MediaBridge.isPlaying
+        // An update downloaded during playback can install now that the video left
+        // fullscreen, but only while the app is on screen (the page can also leave
+        // fullscreen in the background, e.g. after the PiP window is closed).
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !isFinishing) {
+            AppUpdater.onResume(this) {
+                customView == null && !isInPictureInPictureMode && !MediaBridge.isPlaying
+            }
         }
     }
 
@@ -346,6 +365,12 @@ class MainActivity : AppCompatActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         binding.progress.isVisible = false
+        // Leaving PiP while the activity is only CREATED means the user closed
+        // the PiP window (expanding it goes back to RESUMED). Don't keep playing
+        // a video nobody can see.
+        if (!isInPictureInPictureMode && lifecycle.currentState == Lifecycle.State.CREATED) {
+            MediaBridge.player(this).pause()
+        }
     }
 
     override fun onPause() {
@@ -418,6 +443,7 @@ class MainActivity : AppCompatActivity() {
         if (::binding.isInitialized) {
             unregisterPipControls()
             MediaBridge.detach(binding.webView)
+            downloads.detach()
             binding.webView.stopLoading()
             binding.webView.destroy()
         }

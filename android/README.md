@@ -34,8 +34,13 @@ phone; it connects to the Seanime server you already run (PC, NAS, Docker).
   one can't be tapped. It doesn't appear in the media notification or on the
   lock screen. If auto-skip is on, the player skips by itself and no button is
   shown, just as on screen.
-  Video keeps playing when you leave the app.
-- Links to other sites open in your browser. AniList login stays in the app.
+  Video keeps playing when you leave the app. Closing the PiP window pauses it.
+- Links to other sites open in your browser. AniList login stays in the app,
+  and so does the login page of a proxy in front of the server (Authelia,
+  Authentik, Cloudflare Access...), so its cookies end up in the app.
+- **Downloads**: files the web UI exports (logs, profiles, issue reports) open
+  a "Save as" screen. Other downloads go to Android's Downloads folder with the
+  app's cookies (Android 10+; on older versions they open in the browser).
 
 ### How the media controls work
 
@@ -103,7 +108,8 @@ The app updates itself from this repository's GitHub releases
 
 - **When it checks:** on start and resume, at most every 15 minutes, using
   `GET /repos/<owner>/<repo>/releases/latest`. CI sets the repository with
-  `-PupdateRepo`; the default is `Awu05/seanime`.
+  `-PupdateRepo`. Builds without it (local builds, signed with your own key)
+  have the updater off.
 - **When it updates:** if the release's `seanime-<version>_Android.json`
   manifest has a higher `versionCode` than the installed app, it downloads the
   APK into the cache and checks its SHA-256 against the manifest.
@@ -115,8 +121,11 @@ The app updates itself from this repository's GitHub releases
     and opens the setting).
   - The first update also needs one tap to confirm, because a browser or file
     manager did the original install.
-  - On Android 12+, later updates can install without a prompt, because
-    Seanime installed itself.
+  - On Android 12+, later updates install without a prompt, because Seanime
+    installed itself (`UPDATE_PACKAGES_WITHOUT_USER_ACTION`).
+- **If you say no:** cancelling the install, tapping "Not now" on the
+  permission dialog, or a failed install leaves that version alone until the
+  app is started again. A newer version is still offered.
 - **After installing:** Android stops the app to replace it. Reopen it, or tap
   "Open" in the installer.
 - **Debug builds:** the updater is off.
@@ -132,9 +141,17 @@ Every release (`.github/workflows/release-draft-new.yml`) attaches
   new version. The manifest keeps the APK's real `versionCode`, so installed
   apps don't "update" to the same APK.
 - Otherwise it builds a new signed APK, with `versionName` set to the release
-  version and `versionCode` = major·1000000 + minor·1000 + patch. It also
-  writes `seanime-<version>_Android.json` with that `versionCode` and the
-  APK's SHA-256.
+  version, and writes `seanime-<version>_Android.json` with its `versionCode`
+  and SHA-256.
+
+`versionCode` = (major·1000000 + minor·1000 + patch)·100 + stage, where stage
+is 99 for a final release and alpha.N → N, beta.N → 30+N, rc.N → 60+N (N up to
+29). A pre-release therefore sorts below its final release: 4.9.0-beta.2 is
+400900032 and 4.9.0 is 400900099. Releases up to 4.8.19 used
+major·1000000 + minor·1000 + patch, which is always lower. A stable release
+never reuses a pre-release's APK.
+
+If the Android build fails, the release still goes out, without the APK.
 
 ### Signing (one-time setup)
 
@@ -200,7 +217,4 @@ alias), then run `assembleRelease`.
   hidden. If yours does, background playback only works in PiP.
 - **PiP aspect ratio** is fixed at 16:9; a JS bridge could report the real
   video size.
-- **Download links** go to the browser instead of `DownloadManager`.
 - **Adaptive launcher icon**: it currently reuses the web's 192px PNG.
-- **Release signing and CI**: add a signing config and a workflow that runs
-  `./gradlew assembleRelease`.

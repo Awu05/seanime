@@ -15,7 +15,10 @@ class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != AppUpdater.ACTION_INSTALL_STATUS) return
 
-        when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        AppUpdater.onInstallResult(intent.getLongExtra(AppUpdater.EXTRA_VERSION_CODE, -1), status)
+
+        when (status) {
             // Android needs the user to confirm: show its install dialog.
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
@@ -33,7 +36,7 @@ class InstallResultReceiver : BroadcastReceiver() {
             // replace it (the user reopens it, or taps "Open" in the installer).
             PackageInstaller.STATUS_SUCCESS -> Log.i(TAG, "Update installed")
 
-            // The user cancelled; we'll try again on a later start.
+            // The user cancelled; AppUpdater won't ask again until the next start.
             PackageInstaller.STATUS_FAILURE_ABORTED -> Log.i(TAG, "Update cancelled")
 
             else -> {

@@ -11,8 +11,9 @@ val appVersionCode = providers.gradleProperty("appVersionCode").map(String::toIn
 val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
 
 // GitHub repository ("owner/name") whose releases the app checks for updates.
-// CI passes the repository it runs in (-PupdateRepo=...). Empty disables the updater.
-val updateRepo = providers.gradleProperty("updateRepo").getOrElse("Awu05/seanime")
+// CI passes the repository it runs in (-PupdateRepo=...). Builds without it
+// (local builds, signed with a different key) have the updater turned off.
+val updateRepo = providers.gradleProperty("updateRepo").getOrElse("")
 
 android {
     namespace = "app.seanime.client"
