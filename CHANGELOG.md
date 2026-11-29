@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.21
+
+- ✨ Android TV: The app now shows in the Android TV launcher with a banner
+- ✨ Android TV: Navigate the whole UI with the remote: the arrow keys move between items (including episode cards) with a focus ring, and OK selects
+  - In the video player, left/right seek; up/down go to the controls, starting with Skip Intro/Ending when it is shown
+  - Back closes an open dialog or menu first
+
 ## v4.8.20
 
 - 🦺 Android: Downloads from the web UI (logs, profiles, issue reports) now work and open a "Save as" screen; other downloads go to the Downloads folder
