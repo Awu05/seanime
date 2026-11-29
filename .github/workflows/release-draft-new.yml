@@ -220,6 +220,16 @@ jobs:
   #    secrets:
   #      SUBMODULE_PAT: ${{ secrets.SUBMODULE_PAT }}
 
+  # Builds the Android APK if android/ changed since the last release with an APK,
+  # otherwise reuses that APK, so every release has one.
+  build-android:
+    uses: ./.github/workflows/android-build.yml
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
   build-docker:
     runs-on: ubuntu-latest
     permissions:
@@ -297,7 +307,7 @@ jobs:
 
   release:
     runs-on: ubuntu-latest
-    needs: [ build-server, build-electron, build-docker ]
+    needs: [ build-server, build-electron, build-docker, build-android ]
 
     steps:
       - name: Checkout code
@@ -339,6 +349,15 @@ jobs:
           # |- binaries-seanime-server-darwin.tar (contains 2)
           # |- binaries-seanime-server-linux.tar (contains 2)
           # |- binaries-seanime-server-systray-windows.tar (contains 1)
+          merge-multiple: true
+
+      # seanime-<version>_Android.apk (absent if the APK couldn't be signed)
+      - name: Download Android APK 📥
+        uses: actions/download-artifact@v8
+        continue-on-error: true # no artifact when the APK couldn't be signed
+        with:
+          pattern: android-*
+          path: ./artifacts
           merge-multiple: true
 
       - name: Print all artifacts
@@ -440,6 +459,14 @@ jobs:
           # Copy electron-builder YML files if they exist
           find ./artifacts -name "*.yml" -exec cp {} ./ \;
 
+      - name: Move Android APK 📝🗃️
+        run: |
+          if [ -f ./artifacts/seanime-${{ env.VERSION }}_Android.apk ]; then
+              mv ./artifacts/seanime-${{ env.VERSION }}_Android.apk ./seanime-${{ env.VERSION }}_Android.apk
+          else
+              echo "::warning::No Android APK for this release (see the build-android job)."
+          fi
+
       - name: Print all
         run: ls -la .
 
@@ -498,6 +525,8 @@ jobs:
             seanime-${{ env.VERSION }}_Linux_x86_64.tar.gz
             seanime-${{ env.VERSION }}_Linux_arm64.tar.gz
             seanime-${{ env.VERSION }}_Windows_x86_64.zip
+            # Android app
+            seanime-${{ env.VERSION }}_Android.apk
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: v${{ env.VERSION }}
           release_name: v${{ env.VERSION }}

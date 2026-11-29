@@ -96,6 +96,68 @@ To build from the command line, create the wrapper once with a local Gradle
 Debug builds install as `app.seanime.client.debug`, so they can sit next to a
 release build.
 
+## Releases (CI)
+
+Every release (`.github/workflows/release-draft-new.yml`) attaches
+`seanime-<version>_Android.apk`. The `build-android` job
+(`.github/workflows/android-build.yml`) does one of two things:
+
+- If nothing under `android/` (or that workflow) changed since the most recent
+  release that has an APK, it copies that APK and renames it to the new
+  version. Its built-in version number stays the one it was built with.
+- Otherwise it builds a new signed APK, with `versionName` set to the release
+  version and `versionCode` = major·1000000 + minor·1000 + patch.
+
+### Signing (one-time setup)
+
+Android only installs signed APKs, and updates must be signed with the same key,
+so CI signs with a keystore you keep in repository secrets:
+
+Create the keystore outside the repository. With a JDK installed (`keytool`):
+
+```sh
+keytool -genkeypair -v -keystore seanime-release.p12 -alias seanime \
+  -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Without a JDK, use `openssl` (included with Git for Windows, macOS and most
+Linux distributions). `MSYS_NO_PATHCONV=1` stops Git Bash on Windows from
+rewriting `/CN=Seanime` as a file path; it does nothing elsewhere.
+
+```sh
+MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:4096 -sha256 -days 10000 -noenc \
+  -keyout seanime-key.pem -out seanime-cert.pem -subj "/CN=Seanime"
+openssl pkcs12 -export -in seanime-cert.pem -inkey seanime-key.pem \
+  -name seanime -out seanime-release.p12
+rm seanime-key.pem seanime-cert.pem
+```
+
+Both make a PKCS12 keystore. A keystore made with `openssl` has one password,
+so use it for both `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_PASSWORD`. To
+get the value for `ANDROID_KEYSTORE_BASE64`:
+
+```sh
+base64 -w0 seanime-release.p12   # macOS: base64 -i seanime-release.p12
+```
+
+Add these under **Settings → Secrets and variables → Actions**:
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | the base64 output above |
+| `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
+| `ANDROID_KEY_ALIAS` | `seanime` (or the alias you chose) |
+| `ANDROID_KEY_PASSWORD` | the key password |
+
+Back up the `.jks` file and passwords. If you lose them, users have to
+uninstall the app before they can install one signed with a new key. Without
+the secrets, CI still builds the app (so build errors show up) but attaches no
+APK, and it adds a warning to the run.
+
+To sign a local release build, set the same values as environment variables
+(`ANDROID_KEYSTORE_PATH` pointing at the `.jks`, plus the three passwords and
+alias), then run `assembleRelease`.
+
 ## Network notes
 
 - Plain `http://` is allowed (see `res/xml/network_security_config.xml`)

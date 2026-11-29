@@ -1,0 +1,184 @@
+name: Build Android App
+
+# Produces the release's Android APK as the artifact "android-apk"
+# (seanime-<version>_Android.apk).
+#
+# If nothing under android/ (or this workflow) changed since the most recent
+# release that has an APK, that APK is reused (renamed to this version) so every
+# release carries one without rebuilding. Otherwise the app is built and signed.
+#
+# Signing needs these repository secrets (see android/README.md):
+#   ANDROID_KEYSTORE_BASE64   base64 of the release keystore (.jks)
+#   ANDROID_KEYSTORE_PASSWORD
+#   ANDROID_KEY_ALIAS
+#   ANDROID_KEY_PASSWORD
+# Without them the app is still built (so a broken build shows up), but no APK
+# is attached, because an unsigned APK can't be installed.
+
+on:
+  workflow_call:
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code ⬇️
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Determine version 🔎
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION=${GITHUB_REF/refs\/tags\/v/}
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            VERSION=${GITHUB_REF/refs\/tags\//}
+          else
+            VERSION="0.1.0"
+          fi
+          # versionCode must grow with every release: 3.5.2 -> 3005002
+          IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
+          if [[ "$MAJOR" =~ ^[0-9]+$ && "${MINOR:-0}" =~ ^[0-9]+$ && "${PATCH:-0}" =~ ^[0-9]+$ ]]; then
+            VERSION_CODE=$(( 10#$MAJOR * 1000000 + 10#${MINOR:-0} * 1000 + 10#${PATCH:-0} ))
+          else
+            VERSION_CODE=1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "APK_NAME=seanime-${VERSION}_Android.apk" >> "$GITHUB_ENV"
+          echo "Version $VERSION (versionCode $VERSION_CODE)"
+
+      - name: Find the latest released APK 🔎
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CURRENT_TAG="v$VERSION"
+          REF_TAG=""
+          for tag in $(gh release list --exclude-drafts --limit 50 --json tagName --jq '.[].tagName'); do
+            [ "$tag" = "$CURRENT_TAG" ] && continue
+            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qE '_Android\.apk$'; then
+              REF_TAG="$tag"
+              break
+            fi
+          done
+          echo "Latest release with an APK: ${REF_TAG:-none}"
+          echo "tag=$REF_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Check for Android changes 🔎
+        id: changes
+        env:
+          REF_TAG: ${{ steps.previous.outputs.tag }}
+        run: |
+          if [ -z "$REF_TAG" ]; then
+            echo "No earlier release has an APK: building."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          elif ! git rev-parse -q --verify "refs/tags/$REF_TAG" > /dev/null; then
+            echo "Tag $REF_TAG isn't in this repository: building."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$REF_TAG" HEAD -- android .github/workflows/android-build.yml; then
+            echo "No Android changes since $REF_TAG: reusing its APK."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Android changes since $REF_TAG:"
+            git diff --stat "$REF_TAG" HEAD -- android .github/workflows/android-build.yml
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # --- No changes: copy the previous APK -----------------------------------
+
+      - name: Copy the previous release's APK 📥
+        id: copy
+        if: steps.changes.outputs.build == 'false'
+        continue-on-error: true # fall back to building if the download fails
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_TAG: ${{ steps.previous.outputs.tag }}
+        run: |
+          mkdir -p previous-apk
+          gh release download "$REF_TAG" --pattern '*_Android.apk' --dir previous-apk
+          APK=$(ls previous-apk/*_Android.apk | head -n 1)
+          mv "$APK" "$APK_NAME"
+          echo "Copied $(basename "$APK") from $REF_TAG as $APK_NAME"
+          echo "copied=true" >> "$GITHUB_OUTPUT"
+
+      # --- Changes: build a new APK ---------------------------------------------
+
+      - name: Set up Java ⬇️
+        if: steps.copy.outputs.copied != 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK ⬇️
+        if: steps.copy.outputs.copied != 'true'
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android platform 37 ⬇️
+        if: steps.copy.outputs.copied != 'true'
+        run: sdkmanager "platforms;android-37" > /dev/null
+
+      # The project has no Gradle wrapper jar, so use a fixed Gradle version
+      # (keep in sync with android/gradle/wrapper/gradle-wrapper.properties).
+      - name: Set up Gradle ⬇️
+        if: steps.copy.outputs.copied != 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '9.9.3'
+
+      - name: Decode signing keystore 🔑
+        id: keystore
+        if: steps.copy.outputs.copied != 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning title=Android APK not signed::ANDROID_KEYSTORE_BASE64 isn't set, so the APK is built unsigned and not attached to the release. See android/README.md."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK 📦️
+        if: steps.copy.outputs.copied != 'true'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle -p android assembleRelease \
+            -PappVersionName="$VERSION" \
+            -PappVersionCode="$VERSION_CODE"
+
+      - name: Rename APK 🗃️
+        if: steps.copy.outputs.copied != 'true' && steps.keystore.outputs.signed == 'true'
+        run: mv android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+
+      - name: Remove keystore 🧹
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      # --- Hand the APK to the release job ----------------------------------------
+
+      - name: Upload APK 📤
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: ${{ env.APK_NAME }}
+          if-no-files-found: ignore

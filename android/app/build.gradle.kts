@@ -2,6 +2,14 @@ plugins {
     id("com.android.application")
 }
 
+// CI passes the release version (-PappVersionName=3.5.2 -PappVersionCode=3005002).
+val appVersionName = providers.gradleProperty("appVersionName").getOrElse("0.1.0")
+val appVersionCode = providers.gradleProperty("appVersionCode").map(String::toInt).getOrElse(1)
+
+// Release signing, from environment variables so the keystore never lives in the repo.
+// Without them, release builds are unsigned (fine for checking the build, not installable).
+val releaseKeystore = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+
 android {
     namespace = "app.seanime.client"
     // core-ktx 1.19 needs compileSdk 37; Media3 1.11 needs 36.
@@ -11,12 +19,24 @@ android {
         applicationId = "app.seanime.client"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+            }
+        }
     }
 
     buildTypes {
         release {
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
