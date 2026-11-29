@@ -16,6 +16,9 @@ name: Build Android App
 # is attached, because an unsigned APK can't be installed.
 
 on:
+  # Run by hand (Actions → Build Android App) to check the app builds without
+  # making a release. The APK is kept as the run's "android-apk" artifact.
+  workflow_dispatch:
   workflow_call:
     secrets:
       ANDROID_KEYSTORE_BASE64:
@@ -124,13 +127,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Accepts the SDK licenses. The Android Gradle Plugin then downloads the
+      # platform it needs (compileSdk 37 is the "platforms;android-37.0" package).
       - name: Set up Android SDK ⬇️
         if: steps.copy.outputs.copied != 'true'
         uses: android-actions/setup-android@v4
-
-      - name: Install Android platform 37 ⬇️
-        if: steps.copy.outputs.copied != 'true'
-        run: sdkmanager "platforms;android-37" > /dev/null
 
       # The project has no Gradle wrapper jar, so use a fixed Gradle version
       # (keep in sync with android/gradle/wrapper/gradle-wrapper.properties).
