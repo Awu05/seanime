@@ -42,6 +42,30 @@ phone; it connects to the Seanime server you already run (PC, NAS, Docker).
   a "Save as" screen. Other downloads go to Android's Downloads folder with the
   app's cookies (Android 10+; on older versions they open in the browser).
 
+### Android TV
+
+The same APK runs on Android TV (Shield, Google TV...):
+
+- **Launcher:** it appears in the TV launcher with a banner
+  (`res/drawable-xhdpi/banner.png`, 320×180).
+- **Remote:** on a TV the app injects `assets/tv-navigation.js` into the
+  server's pages (`TvNavigation.kt`), because the web UI is built for mouse
+  and touch and many clickable things are `<div>`s a remote can't focus.
+  - The arrow keys move focus to the nearest clickable element in that
+    direction, with a white focus ring. That includes `.cursor-pointer`
+    elements and episode cards.
+  - OK clicks the focused element.
+  - Focus stays inside an open dialog. Menus and lists keep their own arrow
+    keys, and text fields keep left/right for the cursor.
+- **Video player:**
+  - Left/right seek.
+  - Up/down show the controls and go to the Skip Intro/Ending button if it's
+    shown, otherwise the bottom control bar. Moving down past the last row
+    hands left/right back to seeking.
+  - OK with no control focused plays or pauses.
+- **Back:** closes an open dialog/menu or leaves the player controls before
+  going back a page.
+
 ### How the media controls work
 
 The web player already drives `navigator.mediaSession` (see

@@ -66,6 +66,8 @@ class MainActivity : AppCompatActivity() {
     /** Saves files the web UI downloads (blob:/data: exports, http downloads). */
     private val downloads = DownloadHandler(this)
 
+    private val isTv by lazy { TvNavigation.isTv(this) }
+
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val fileChooser =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -98,6 +100,11 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                // On a TV, the page first gets to close an open dialog/menu or leave the player controls.
+                if (isTv) TvNavigation.back(binding.webView) { defaultBack() } else defaultBack()
+            }
+
+            fun defaultBack() {
                 when {
                     customView != null -> exitFullscreen()
                     binding.webView.canGoBack() -> binding.webView.goBack()
@@ -113,6 +120,8 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null || binding.webView.restoreState(savedInstanceState) == null) {
             binding.webView.loadUrl(server)
         }
+        // A TV remote's keys go to the focused view.
+        binding.webView.requestFocus()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -126,6 +135,7 @@ class MainActivity : AppCompatActivity() {
             server = newServer
             MediaBridge.attach(this, binding.webView, server)
             downloads.attach(binding.webView, server)
+            TvNavigation.attach(this, binding.webView, server)
             // clearHistory() keeps the current entry, so it has to run once the
             // new server's page is the current one (see onPageFinished).
             clearHistoryOnLoad = true
@@ -160,6 +170,8 @@ class MainActivity : AppCompatActivity() {
         // Media notification / lock-screen controls for the web player.
         MediaBridge.attach(this, webView, server)
         downloads.attach(webView, server)
+        // D-pad navigation for the web UI on Android TV.
+        TvNavigation.attach(this, webView, server)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
@@ -444,6 +456,7 @@ class MainActivity : AppCompatActivity() {
             unregisterPipControls()
             MediaBridge.detach(binding.webView)
             downloads.detach()
+            TvNavigation.detach()
             binding.webView.stopLoading()
             binding.webView.destroy()
         }
