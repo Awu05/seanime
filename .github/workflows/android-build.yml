@@ -1,11 +1,15 @@
 name: Build Android App
 
-# Produces the release's Android APK as the artifact "android-apk"
-# (seanime-<version>_Android.apk).
+# Produces the release's Android app as the artifact "android-apk":
+#   seanime-<version>_Android.apk
+#   seanime-<version>_Android.json   update manifest read by the app's updater:
+#     {"versionCode", "versionName", "apk", "sha256"} of the APK itself
 #
 # If nothing under android/ (or this workflow) changed since the most recent
-# release that has an APK, that APK is reused (renamed to this version) so every
-# release carries one without rebuilding. Otherwise the app is built and signed.
+# release that has an APK and manifest, both are reused (renamed to this
+# version) so every release carries them without rebuilding. The manifest keeps
+# the APK's real versionCode, so the app doesn't "update" to the same APK.
+# Otherwise the app is built and signed.
 #
 # Signing needs these repository secrets (see android/README.md):
 #   ANDROID_KEYSTORE_BASE64   base64 of the release keystore (.jks)
@@ -62,6 +66,7 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
           echo "APK_NAME=seanime-${VERSION}_Android.apk" >> "$GITHUB_ENV"
+          echo "MANIFEST_NAME=seanime-${VERSION}_Android.json" >> "$GITHUB_ENV"
           echo "Version $VERSION (versionCode $VERSION_CODE)"
 
       - name: Find the latest released APK 🔎
@@ -73,12 +78,14 @@ jobs:
           REF_TAG=""
           for tag in $(gh release list --exclude-drafts --limit 50 --json tagName --jq '.[].tagName'); do
             [ "$tag" = "$CURRENT_TAG" ] && continue
-            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qE '_Android\.apk$'; then
+            ASSETS=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            # Both the APK and its update manifest, so the manifest can be carried forward.
+            if grep -qE '_Android\.apk$' <<< "$ASSETS" && grep -qE '_Android\.json$' <<< "$ASSETS"; then
               REF_TAG="$tag"
               break
             fi
           done
-          echo "Latest release with an APK: ${REF_TAG:-none}"
+          echo "Latest release with an APK and manifest: ${REF_TAG:-none}"
           echo "tag=$REF_TAG" >> "$GITHUB_OUTPUT"
 
       - name: Check for Android changes 🔎
@@ -112,10 +119,21 @@ jobs:
           REF_TAG: ${{ steps.previous.outputs.tag }}
         run: |
           mkdir -p previous-apk
-          gh release download "$REF_TAG" --pattern '*_Android.apk' --dir previous-apk
+          gh release download "$REF_TAG" --pattern '*_Android.apk' --pattern '*_Android.json' --dir previous-apk
           APK=$(ls previous-apk/*_Android.apk | head -n 1)
+          MANIFEST=$(ls previous-apk/*_Android.json | head -n 1)
+
+          # Same APK, so the manifest's versionCode and sha256 stay; only its file name changes.
+          ACTUAL=$(sha256sum "$APK" | cut -d' ' -f1)
+          EXPECTED=$(jq -r .sha256 "$MANIFEST")
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::$(basename "$APK") doesn't match its manifest's sha256"
+            exit 1
+          fi
           mv "$APK" "$APK_NAME"
-          echo "Copied $(basename "$APK") from $REF_TAG as $APK_NAME"
+          jq --arg apk "$APK_NAME" '.apk = $apk' "$MANIFEST" > "$MANIFEST_NAME"
+
+          echo "Copied $(basename "$APK") from $REF_TAG as $APK_NAME (versionCode $(jq -r .versionCode "$MANIFEST_NAME"))"
           echo "copied=true" >> "$GITHUB_OUTPUT"
 
       # --- Changes: build a new APK ---------------------------------------------
@@ -163,13 +181,24 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          # updateRepo: where the app's updater looks for new releases.
           gradle -p android assembleRelease \
             -PappVersionName="$VERSION" \
-            -PappVersionCode="$VERSION_CODE"
+            -PappVersionCode="$VERSION_CODE" \
+            -PupdateRepo="$GITHUB_REPOSITORY"
 
-      - name: Rename APK 🗃️
+      - name: Rename APK and write update manifest 🗃️
         if: steps.copy.outputs.copied != 'true' && steps.keystore.outputs.signed == 'true'
-        run: mv android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+        run: |
+          mv android/app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          jq -n \
+            --argjson versionCode "$VERSION_CODE" \
+            --arg versionName "$VERSION" \
+            --arg apk "$APK_NAME" \
+            --arg sha256 "$(sha256sum "$APK_NAME" | cut -d' ' -f1)" \
+            '{versionCode: $versionCode, versionName: $versionName, apk: $apk, sha256: $sha256}' \
+            > "$MANIFEST_NAME"
+          cat "$MANIFEST_NAME"
 
       - name: Remove keystore 🧹
         if: always()
@@ -181,5 +210,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: android-apk
-          path: ${{ env.APK_NAME }}
+          path: |
+            ${{ env.APK_NAME }}
+            ${{ env.MANIFEST_NAME }}
           if-no-files-found: ignore

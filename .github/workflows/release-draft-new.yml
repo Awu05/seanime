@@ -351,7 +351,7 @@ jobs:
           # |- binaries-seanime-server-systray-windows.tar (contains 1)
           merge-multiple: true
 
-      # seanime-<version>_Android.apk (absent if the APK couldn't be signed)
+      # seanime-<version>_Android.apk and _Android.json (absent if the APK couldn't be signed)
       - name: Download Android APK 📥
         uses: actions/download-artifact@v8
         continue-on-error: true # no artifact when the APK couldn't be signed
@@ -466,6 +466,10 @@ jobs:
           else
               echo "::warning::No Android APK for this release (see the build-android job)."
           fi
+          # Update manifest read by the app's updater
+          if [ -f ./artifacts/seanime-${{ env.VERSION }}_Android.json ]; then
+              mv ./artifacts/seanime-${{ env.VERSION }}_Android.json ./seanime-${{ env.VERSION }}_Android.json
+          fi
 
       - name: Print all
         run: ls -la .
@@ -527,6 +531,7 @@ jobs:
             seanime-${{ env.VERSION }}_Windows_x86_64.zip
             # Android app
             seanime-${{ env.VERSION }}_Android.apk
+            seanime-${{ env.VERSION }}_Android.json
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: v${{ env.VERSION }}
           release_name: v${{ env.VERSION }}
