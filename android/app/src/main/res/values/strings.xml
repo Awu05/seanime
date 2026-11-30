@@ -32,6 +32,7 @@
     <string name="update_permission_message">To install updates, allow Seanime to install apps. You only need to do this once.</string>
     <string name="update_permission_open">Open settings</string>
     <string name="update_permission_later">Not now</string>
+    <string name="update_permission_where">Allow Seanime under Install unknown apps (on Android TV: Device Preferences → Security &amp; restrictions → Unknown sources)</string>
     <string name="update_installing">Installing Seanime %1$s…</string>
     <string name="update_failed">Update failed: %1$s</string>
     <string name="media_play">Play</string>

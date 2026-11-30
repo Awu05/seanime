@@ -231,20 +231,41 @@ object AppUpdater {
             MaterialAlertDialogBuilder(activity)
                 .setTitle(activity.getString(R.string.update_permission_title, update.versionName))
                 .setMessage(R.string.update_permission_message)
-                .setPositiveButton(R.string.update_permission_open) { _, _ ->
-                    activity.startActivity(
-                        Intent(
-                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:${activity.packageName}"),
-                        ),
-                    )
-                }
+                .setPositiveButton(R.string.update_permission_open) { _, _ -> openInstallPermissionSettings(activity) }
                 .setNegativeButton(R.string.update_permission_later) { _, _ -> skipped += update.versionCode }
                 .setOnCancelListener { skipped += update.versionCode }
                 .show()
             return
         }
 
+        startInstall(activity, update, file)
+    }
+
+    /**
+     * The per-app "Install unknown apps" screen. Android TV builds (the Shield
+     * among them) often don't have it and keep the switch under Device
+     * Preferences → Security & restrictions → Unknown sources, so fall back to
+     * the security settings, then to Settings itself, and say where to look.
+     */
+    private fun openInstallPermissionSettings(activity: AppCompatActivity) {
+        val attempts = listOf(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")),
+            Intent(Settings.ACTION_SECURITY_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS),
+        )
+        for ((i, intent) in attempts.withIndex()) {
+            try {
+                activity.startActivity(intent)
+                if (i > 0) Toast.makeText(activity, R.string.update_permission_where, Toast.LENGTH_LONG).show()
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "No settings screen for ${intent.action}", e)
+            }
+        }
+        Toast.makeText(activity, R.string.update_permission_where, Toast.LENGTH_LONG).show()
+    }
+
+    private fun startInstall(activity: AppCompatActivity, update: Update, file: File) {
         installJob = activity.lifecycleScope.launch {
             try {
                 // Copying the APK into the session is disk work: keep it off the main thread.

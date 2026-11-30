@@ -154,7 +154,9 @@ The app updates itself from this repository's GitHub releases
   video leaves fullscreen.
 - **The first time:**
   - Android asks you to allow Seanime to install apps (the app explains this
-    and opens the setting).
+    and opens the setting). Android TV often lacks that per-app screen; the
+    app then opens the security settings and says where the switch is
+    (Device Preferences → Security & restrictions → Unknown sources).
   - The first update also needs one tap to confirm, because a browser or file
     manager did the original install.
   - On Android 12+, later updates install without a prompt, because Seanime
