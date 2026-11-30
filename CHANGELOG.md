@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.22
+
+- 🦺 Android: Videos now play in the app's built-in player by default instead of failing with "no default media player set" (downloaded files also need media streaming enabled in the server settings)
+- 🦺 Android TV: Allowing updates no longer crashes the app on TVs without the per-app "Install unknown apps" screen (such as the Shield); it opens the security settings instead
+
 ## v4.8.21
 
 - ✨ Android TV: The app now shows in the Android TV launcher with a banner
