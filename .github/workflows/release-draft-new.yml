@@ -74,7 +74,7 @@ jobs:
             go_flags: -trimpath -ldflags="-s -w"
 
           # These are the macOS binaries used for the server build and the Electron macOS build
-          - os: macos-latest # seanime-server-darwin-arm64, seanime-server-darwin-amd64
+          - os: macos-15-intel # seanime-server-darwin-arm64, seanime-server-darwin-amd64
             id: seanime-server-darwin
             go_env: CGO_ENABLED=0
             go_flags: -trimpath -ldflags="-s -w"
@@ -118,7 +118,7 @@ jobs:
       # ./binaries
       # |--- ...
       - name: Create binary destination folder (UNIX) 🗃️
-        if: matrix.os == 'macos-latest' || matrix.os == 'ubuntu-latest'
+        if: runner.os == 'macOS' || matrix.os == 'ubuntu-latest'
         run: mkdir -p binaries
       - name: Create binary destination folder (Windows) 🗃️
         if: matrix.os == 'windows-latest'
@@ -181,7 +181,7 @@ jobs:
 
       # Tar the binaries
       - name: Tar the binaries (UNIX) 🗃️
-        if: matrix.os == 'macos-latest' || matrix.os == 'ubuntu-latest'
+        if: runner.os == 'macOS' || matrix.os == 'ubuntu-latest'
         # binaries-seanime-server-darwin.tar
         # binaries-seanime-server-linux.tar
         # binaries-seanime-server-systray-windows.tar
@@ -198,13 +198,14 @@ jobs:
       # Upload the binaries to be used in the next job
       - name: Upload binary folder (UNIX) 📤
         uses: actions/upload-artifact@v7
-        if: matrix.os == 'macos-latest' || matrix.os == 'ubuntu-latest'
+        if: runner.os == 'macOS' || matrix.os == 'ubuntu-latest'
         with:
           # go-seanime-server-linux
           # go-seanime-server-darwin
           # go-seanime-server-systray-windows
           name: go-${{ matrix.id }}
           path: binaries-${{ matrix.id }}.tar
+          overwrite: true # a re-run replaces an earlier attempt's upload
 
       - name: Upload binary folder (Windows) 📤
         uses: actions/upload-artifact@v7
@@ -213,9 +214,14 @@ jobs:
           # go-seanime-server-windows
           name: go-${{ matrix.id }}
           path: binaries-${{ matrix.id }}.zip
+          overwrite: true # a re-run replaces an earlier attempt's upload
 
   build-electron:
     needs: build-server
+    # Runs even if one server build failed, so the other platforms' desktop apps
+    # still make the release. (The leg whose server binary is missing fails, and
+    # re-running the failed jobs rebuilds it.) Skipped only if build-server never ran.
+    if: ${{ !cancelled() && needs.build-server.result != 'skipped' }}
     uses: ./.github/workflows/electron-build.yml
   #    secrets:
   #      SUBMODULE_PAT: ${{ secrets.SUBMODULE_PAT }}
@@ -308,13 +314,12 @@ jobs:
   release:
     runs-on: ubuntu-latest
     needs: [ build-server, build-electron, build-docker, build-android ]
-    # Waits for build-android but doesn't depend on it: if the Android build
-    # fails, the release still goes out (without the APK; see "Move Android APK").
-    if: >-
-      ${{ !cancelled()
-      && needs.build-server.result == 'success'
-      && needs.build-electron.result == 'success'
-      && needs.build-docker.result == 'success' }}
+    # Waits for every build but doesn't depend on any of them: a failed build
+    # doesn't hold up the release, which goes out with whatever did build.
+    # "Re-run failed jobs" on this run re-runs the failed builds and then this
+    # job, which updates the same release and adds the newly built files
+    # (artifacts from builds that already succeeded are kept between attempts).
+    if: ${{ !cancelled() }}
 
     steps:
       - name: Checkout code
@@ -322,8 +327,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Builds can fail without stopping the release, so any of these downloads
+      # may find nothing.
+      - name: Create artifacts folder 🗃️
+        run: mkdir -p ./artifacts
+
       - name: Download electron artifacts 📥
         uses: actions/download-artifact@v8
+        continue-on-error: true # no artifacts if every Electron build failed
         with:
           pattern: electron-*
           path: ./artifacts
@@ -349,6 +360,7 @@ jobs:
 
       - name: Download server binaries 📥
         uses: actions/download-artifact@v8
+        continue-on-error: true # no artifacts if every server build failed
         with:
           pattern: go-*
           path: ./artifacts
@@ -511,11 +523,41 @@ jobs:
           echo "$BODY" >> $GITHUB_ENV
           echo "EOF" >> $GITHUB_ENV
 
+      # Lists the builds that didn't succeed in the release notes. A re-run that
+      # builds them rewrites the notes without this section.
+      - name: Check for failed builds 🔍
+        env:
+          SERVER: ${{ needs.build-server.result }}
+          ELECTRON: ${{ needs.build-electron.result }}
+          DOCKER: ${{ needs.build-docker.result }}
+          ANDROID: ${{ needs.build-android.result }}
+        run: |
+          FAILED=""
+          [ "$SERVER" != "success" ] && FAILED="$FAILED server ($SERVER),"
+          [ "$ELECTRON" != "success" ] && FAILED="$FAILED desktop app ($ELECTRON),"
+          [ "$DOCKER" != "success" ] && FAILED="$FAILED Docker images ($DOCKER),"
+          [ "$ANDROID" != "success" ] && FAILED="$FAILED Android app ($ANDROID),"
+          FAILED="${FAILED%,}"
+          if [ -n "$FAILED" ]; then
+            echo "::warning title=Release is missing builds::Builds that didn't succeed:$FAILED. Re-run the failed jobs to add them to the release."
+            {
+              echo "BUILD_NOTICE<<EOF"
+              echo "> [!NOTE]"
+              echo "> Some downloads aren't available yet and will be added to this release once they're rebuilt:$FAILED."
+              echo "EOF"
+            } >> "$GITHUB_ENV"
+          else
+            echo "BUILD_NOTICE=" >> "$GITHUB_ENV"
+          fi
+
       - name: Create release draft 🚀🚀🚀
         id: create_release
         uses: softprops/action-gh-release@v3
         with:
           fail_on_unmatched_files: false
+          # A re-run after a failed build updates this same release: replace
+          # assets uploaded by the earlier attempt instead of failing on them.
+          overwrite_files: true
           files: |
             latest.yml
             latest-linux.yml
@@ -545,6 +587,8 @@ jobs:
           draft: false
           prerelease: false
           body: |
+            ${{ env.BUILD_NOTICE }}
+
             ## What's new?
 
             ${{ env.RELEASE_BODY }}

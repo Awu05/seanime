@@ -22,7 +22,7 @@ jobs:
         # - seanime-denshi-windows
         include:
           # For Mac
-          - os: 'macos-latest'
+          - os: 'macos-15-intel'
             id: 'seanime-denshi-darwin-arm64'
             go_binary_id: 'seanime-server-darwin' # Artifact: go-seanime-server-darwin (contains both arm64 and x86_64)
             electron_args: '--mac --arm64'
@@ -86,7 +86,7 @@ jobs:
         shell: bash
 
       - name: Ensure binaries folder exists (UNIX)
-        if: matrix.os == 'macos-latest' || matrix.os == 'ubuntu-latest'
+        if: runner.os == 'macOS' || matrix.os == 'ubuntu-latest'
         run: mkdir -p ./seanime-denshi/binaries
 
       - name: Ensure binaries folder exists (Windows)
@@ -102,7 +102,7 @@ jobs:
 
       # Extract server binaries
       #      - name: Extract server binaries (macOS x64) 📂
-      #        if: matrix.os == 'macos-latest' && matrix.id == 'seanime-denshi-darwin-x64'
+      #        if: runner.os == 'macOS' && matrix.id == 'seanime-denshi-darwin-x64'
       #        # Extracts seanime-server-darwin-arm64 and seanime-server-darwin-amd64
       #        # Only keep seanime-server-darwin-amd64
       #        run: |
@@ -111,7 +111,7 @@ jobs:
       #          rm -rf ./seanime-denshi/binaries/seanime-server-darwin-arm64
 
       - name: Extract server binaries (macOS arm64) 📂
-        if: matrix.os == 'macos-latest' && matrix.id == 'seanime-denshi-darwin-arm64'
+        if: runner.os == 'macOS' && matrix.id == 'seanime-denshi-darwin-arm64'
         # Extracts seanime-server-darwin-arm64 and seanime-server-darwin-amd64
         # Only keep seanime-server-darwin-arm64
         run: |
@@ -158,6 +158,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: electron-${{ matrix.id }}
+          overwrite: true # a re-run replaces an earlier attempt's upload
           path: |
             ./seanime-denshi/dist/seanime-denshi-*
             ./seanime-denshi/dist/*.yml
