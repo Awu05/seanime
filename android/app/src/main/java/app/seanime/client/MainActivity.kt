@@ -136,6 +136,7 @@ class MainActivity : AppCompatActivity() {
             MediaBridge.attach(this, binding.webView, server)
             downloads.attach(binding.webView, server)
             TvNavigation.attach(this, binding.webView, server)
+            PlaybackDefaults.attach(this, binding.webView, server)
             // clearHistory() keeps the current entry, so it has to run once the
             // new server's page is the current one (see onPageFinished).
             clearHistoryOnLoad = true
@@ -172,6 +173,8 @@ class MainActivity : AppCompatActivity() {
         downloads.attach(webView, server)
         // D-pad navigation for the web UI on Android TV.
         TvNavigation.attach(this, webView, server)
+        // In-browser player instead of the server's desktop media player.
+        PlaybackDefaults.attach(this, webView, server)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
@@ -457,6 +460,7 @@ class MainActivity : AppCompatActivity() {
             MediaBridge.detach(binding.webView)
             downloads.detach()
             TvNavigation.detach()
+            PlaybackDefaults.detach()
             binding.webView.stopLoading()
             binding.webView.destroy()
         }

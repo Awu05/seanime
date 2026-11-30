@@ -11,9 +11,21 @@ phone; it connects to the Seanime server you already run (PC, NAS, Docker).
   screen.
 - **Full web UI** in a WebView, with cookies and local storage kept, so
   profiles, the server password and client identity work as in a browser.
+- **Plays in the app by default**: the web UI's playback defaults target a
+  desktop browser next to the server ("Desktop media player" makes the server
+  open MPV/VLC on its own machine, which fails with "no default media player
+  set"). On first run `assets/playback-defaults.js` switches torrent/debrid
+  streaming to **Native player (in-browser)** and turns on **Transcoding /
+  Direct Play** for this device. It runs once per install, so changes made
+  later in **Settings → Playback** stick. Downloaded files also need media
+  streaming enabled on the server (**Settings → Media streaming → Enable**).
 - **External players**: `intent://` and custom-scheme links (`vlc://`,
   `outplayer://`, `magnet:`, ...) open the matching app. In Seanime go to
-  **Settings → External player link** and set, for example:
+  **Settings → External player link**, set a link, and pick "External player
+  link" under **Settings → Playback**. For example:
+  - Ask each time: `intent://{url}#Intent;type={mime};scheme={scheme};end`
+    (no package, so Android shows its "Open with" list of installed video
+    players; "Always" there makes it the default)
   - mpv-android: `intent://{url}#Intent;type={mime};package=is.xyz.mpv;scheme={scheme};end`
   - VLC: `intent://{url}#Intent;type={mime};package=org.videolan.vlc;scheme={scheme};end`
 
