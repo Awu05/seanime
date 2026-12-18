@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.23
+
+- 🦺 Android TV: Skip Intro/Ending can be reached and pressed with the remote again: up/down in the player wake the controls and go to Skip, OK presses it, and the controls stay up while you use them
+- 🦺 Android TV: Once the player controls hide, left/right seek and OK plays/pauses again instead of acting on hidden buttons
+- 🦺 Android TV: Back from the mini player no longer asks to stop the stream
+- 🦺 Android TV: The Retry and Change server buttons on the "server unreachable" screen can be selected with the remote
+- 🦺 Android TV: Pressing Home now pauses the video instead of leaving it playing behind the launcher
+- 🦺 Video player: The Skip Intro/Ending button also shows while the video is paused
+
 ## v4.8.22
 
 - 🦺 Android: Videos now play in the app's built-in player by default instead of failing with "no default media player set" (downloaded files also need media streaming enabled in the server settings)

@@ -431,7 +431,7 @@ const PlayerContent = React.memo<PlayerContentProps>(({
 
                         <MediaCoreBufferingOverlay buffering={buffering} />
 
-                        {busy && (
+                        {(busy || paused) && (
                             <>
                                 {!!skipChapter && !isMiniPlayer && (
                                     <div

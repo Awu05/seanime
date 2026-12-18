@@ -18,6 +18,7 @@ import androidx.webkit.WebViewFeature
  */
 object TvNavigation {
     private var scriptHandler: ScriptHandler? = null
+    private var attachedTo: WebView? = null
 
     fun isTv(context: Context): Boolean {
         val uiMode = context.getSystemService(UiModeManager::class.java)?.currentModeType
@@ -28,17 +29,27 @@ object TvNavigation {
     /** Installs the script for [server]'s origin on a TV. Call before loading the server. */
     @SuppressLint("RequiresFeature")
     fun attach(context: Context, webView: WebView, server: String) {
-        detach()
+        remove()
         if (!isTv(context) || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         val origin = ServerPrefs.originOf(server) ?: return
         val script = context.assets.open("tv-navigation.js").bufferedReader().use { it.readText() }
         scriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(origin))
+        attachedTo = webView
+    }
+
+    /**
+     * Removes the script if it was attached to [webView]. An activity destroyed
+     * after a newer one attached must leave the newer one's script alone.
+     */
+    fun detach(webView: WebView) {
+        if (attachedTo === webView) remove()
     }
 
     @SuppressLint("RequiresFeature")
-    fun detach() {
+    private fun remove() {
         scriptHandler?.remove()
         scriptHandler = null
+        attachedTo = null
     }
 
     /**
