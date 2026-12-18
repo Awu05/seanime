@@ -284,6 +284,25 @@
         }
     }
 
+    function isOk(e) {
+        return e.key === "Enter" || e.key === "NumpadEnter"
+    }
+
+    // When OK last went down, until its keyup. A held key repeats about every 50ms after a
+    // 500ms delay, so a gap over OK_HELD_MS also ends the press, in case a keyup never arrives.
+    var OK_HELD_MS = 1000
+    var okDownAt = 0
+    function okHeld() {
+        return okDownAt > 0 && Date.now() - okDownAt < OK_HELD_MS
+    }
+    window.addEventListener("keyup", function (e) {
+        if (isOk(e)) okDownAt = 0
+    }, true)
+    // The keyup is lost if the page loses focus mid-press (another app, a native view).
+    window.addEventListener("blur", function () {
+        okDownAt = 0
+    })
+
     window.addEventListener("keydown", function (e) {
         if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
         var dir = DIRS[e.key]
@@ -291,7 +310,12 @@
         var root = scope()
         var video = root ? null : playerVideo()
 
-        if (e.key === "Enter" || e.key === "NumpadEnter") {
+        if (isOk(e)) {
+            // Holding OK repeats the keydown; one press is one click (or it starts a stream several
+            // times). The WebView may not set e.repeat on those, so track the press until its keyup.
+            var held = e.repeat || okHeld()
+            okDownAt = Date.now()
+            if (held) return consume(e)
             if (video) return playerEnter(e, video)
             if (focused && focused.isConnected && active === focused && !focused.matches(NATIVE_CLICK)) {
                 consume(e)
