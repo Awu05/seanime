@@ -14,20 +14,31 @@ import androidx.webkit.WebViewFeature
  */
 object PlaybackDefaults {
     private var scriptHandler: ScriptHandler? = null
+    private var attachedTo: WebView? = null
 
     /** Installs the script for [server]'s origin. Call before loading the server. */
     @SuppressLint("RequiresFeature")
     fun attach(context: Context, webView: WebView, server: String) {
-        detach()
+        remove()
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         val origin = ServerPrefs.originOf(server) ?: return
         val script = context.assets.open("playback-defaults.js").bufferedReader().use { it.readText() }
         scriptHandler = WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(origin))
+        attachedTo = webView
+    }
+
+    /**
+     * Removes the script if it was attached to [webView]. An activity destroyed
+     * after a newer one attached must leave the newer one's script alone.
+     */
+    fun detach(webView: WebView) {
+        if (attachedTo === webView) remove()
     }
 
     @SuppressLint("RequiresFeature")
-    fun detach() {
+    private fun remove() {
         scriptHandler?.remove()
         scriptHandler = null
+        attachedTo = null
     }
 }

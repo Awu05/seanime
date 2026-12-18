@@ -185,7 +185,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
-                binding.errorView.isVisible = mainFrameFailed
+                showError(mainFrameFailed)
                 CookieManager.getInstance().flush()
                 if (clearHistoryOnLoad && url != null && ServerPrefs.isSameOrigin(server, Uri.parse(url))) {
                     clearHistoryOnLoad = false
@@ -197,7 +197,7 @@ class MainActivity : AppCompatActivity() {
                 if (!request.isForMainFrame) return
                 mainFrameFailed = true
                 binding.errorDetail.text = getString(R.string.setup_error_unreachable, server, error.description)
-                binding.errorView.isVisible = true
+                showError(true)
             }
         }
 
@@ -246,6 +246,17 @@ class MainActivity : AppCompatActivity() {
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             downloads.onDownloadStart(url, userAgent, contentDisposition, mimeType)
         }
+    }
+
+    /**
+     * The error view is drawn over the WebView, and a remote's D-pad can't move
+     * focus from the WebView to buttons inside its bounds, so focus moves with it.
+     */
+    private fun showError(visible: Boolean) {
+        val wasVisible = binding.errorView.isVisible
+        binding.errorView.isVisible = visible
+        if (visible && !wasVisible) binding.retryButton.requestFocus()
+        if (!visible && wasVisible) binding.webView.requestFocus()
     }
 
     private fun exitFullscreen() {
@@ -395,6 +406,14 @@ class MainActivity : AppCompatActivity() {
         if (!isInPictureInPictureMode && !MediaBridge.isPlaying) binding.webView.onPause()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // A TV has no notification shade to stop background playback from, and
+        // its player never goes fullscreen, so it never enters PiP: leaving the
+        // app (Home) would keep the episode playing behind the launcher.
+        if (isTv && !isInPictureInPictureMode && MediaBridge.isPlaying) MediaBridge.player(this).pause()
+    }
+
     override fun onResume() {
         super.onResume()
         binding.webView.onResume()
@@ -459,8 +478,8 @@ class MainActivity : AppCompatActivity() {
             unregisterPipControls()
             MediaBridge.detach(binding.webView)
             downloads.detach()
-            TvNavigation.detach()
-            PlaybackDefaults.detach()
+            TvNavigation.detach(binding.webView)
+            PlaybackDefaults.detach(binding.webView)
             binding.webView.stopLoading()
             binding.webView.destroy()
         }
