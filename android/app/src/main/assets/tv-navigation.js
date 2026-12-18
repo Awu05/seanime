@@ -8,7 +8,8 @@
 // player controls (skip intro, next episode, settings...).
 //
 // window.__seanimeTv.back() is called by the app on the Back button: it closes
-// an open dialog/menu or leaves the player controls, and returns true if it did.
+// an open dialog/menu, leaves the player controls or shrinks the player to the
+// mini player, and returns true if it did.
 (function () {
     if (window.__seanimeTv) return
 
@@ -22,8 +23,12 @@
     ].join(",")
     var NATIVE_CLICK = "a[href], button, input, select, textarea, summary"
     var SCOPES = "[role=dialog][data-state=open], [role=alertdialog][data-state=open], [role=menu][data-state=open]"
+    // The video player lives in a drawer that is a dialog too; it isn't a scope to trap focus in.
+    var PLAYER_DRAWER = "[data-vc-element=drawer-content]"
+    var SKIP_BUTTON = "[data-vc-element=skip-oped-button-container] button"
     var SELF_NAV = "[role=menu], [role=listbox]" // these handle arrow keys themselves
     var FOCUS_ATTR = "data-tv-focus"
+    var ENTRY_WAIT_MS = 600
 
     var style = document.createElement("style")
     style.textContent =
@@ -43,13 +48,28 @@
         return s.visibility !== "hidden" && s.display !== "none" && parseFloat(s.opacity) > 0.05 && s.pointerEvents !== "none"
     }
 
+    // Stricter, for the player: its controls hide by fading or sliding a parent
+    // off screen, so the element itself still looks visible.
+    function isShown(el) {
+        if (!isVisible(el)) return false
+        var r = el.getBoundingClientRect()
+        if (r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth) return false
+        if (el.checkVisibility) return el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        for (var n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+            if (parseFloat(getComputedStyle(n).opacity) <= 0.05) return false
+        }
+        return true
+    }
+
     function isDisabled(el) {
         return el.disabled || el.getAttribute("aria-disabled") === "true"
     }
 
     // The open dialog/menu on top, if any: navigation stays inside it.
     function scope() {
-        var open = Array.prototype.filter.call(document.querySelectorAll(SCOPES), isVisible)
+        var open = Array.prototype.filter.call(document.querySelectorAll(SCOPES), function (el) {
+            return !el.matches(PLAYER_DRAWER) && isVisible(el)
+        })
         return open.length ? open[open.length - 1] : null
     }
 
@@ -72,10 +92,14 @@
             video.parentElement
     }
 
-    // The player shows its controls on pointer movement.
+    // The player shows its controls on pointer movement, and keeps them up for a
+    // few seconds after the last one. It ignores moves under 15px, so alternate
+    // between two points or every press after the first would be dropped.
+    var wakeShift = 0
     function wakeControls(root) {
         var r = root.getBoundingClientRect()
-        var init = { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }
+        wakeShift = wakeShift ? 0 : 40
+        var init = { bubbles: true, clientX: r.left + r.width / 2 + wakeShift, clientY: r.top + r.height / 2 }
         try {
             root.dispatchEvent(new PointerEvent("pointermove", init))
         } catch (e) {
@@ -83,9 +107,18 @@
         root.dispatchEvent(new MouseEvent("mousemove", init))
     }
 
+    // Whether a player control has focus and is on screen. Focus left on a
+    // control after the controls hid is dropped, so the keys seek and play again.
+    function inControls(player) {
+        if (!focused || !focused.isConnected || !player.contains(focused)) return false
+        if (isShown(focused)) return true
+        clearFocus()
+        return false
+    }
+
     // --- Spatial navigation ---------------------------------------------------------
 
-    function candidates(root, current) {
+    function candidates(root, current, shownOnly) {
         var list = (root || document).querySelectorAll(CLICKABLE)
         var out = []
         for (var i = 0; i < list.length; i++) {
@@ -93,7 +126,7 @@
             if (el === current || isDisabled(el)) continue
             if (current && (el.contains(current) || current.contains(el))) continue
             if (el.tagName === "VIDEO") continue
-            if (isVisible(el)) out.push(el)
+            if (shownOnly ? isShown(el) : isVisible(el)) out.push(el)
         }
         return out
     }
@@ -113,10 +146,10 @@
         return Math.max(0, primary) + gap * 3 + Math.abs(fromCenter - toCenter) * 0.05
     }
 
-    function nearest(current, dir, root) {
+    function nearest(current, dir, root, shownOnly) {
         var from = current.getBoundingClientRect()
         var best = null, bestScore = Infinity
-        candidates(root, current).forEach(function (el) {
+        candidates(root, current, shownOnly).forEach(function (el) {
             var s = score(from, el.getBoundingClientRect(), dir)
             if (s < bestScore) {
                 bestScore = s
@@ -129,7 +162,7 @@
     // First thing to focus when nothing is: the clickable closest to the top-left of the screen.
     function first(root) {
         var best = null, bestScore = Infinity
-        candidates(root, null).forEach(function (el) {
+        candidates(root, null, false).forEach(function (el) {
             var r = el.getBoundingClientRect()
             if (r.bottom < 0 || r.top > window.innerHeight) return
             var s = Math.max(0, r.top) * 2 + Math.max(0, r.left)
@@ -141,13 +174,10 @@
         return best
     }
 
-    // Entering the player controls: the "Skip Intro / Ending" button when it's
-    // shown, otherwise the left end of the bottom control bar.
-    function playerEntry(player) {
-        var skip = player.querySelector("[data-vc-element=skip-oped-button-container] button")
-        if (skip && isVisible(skip)) return skip
+    // The left end of the bottom control bar.
+    function bottomLeftControl(player) {
         var best = null, bestScore = -Infinity
-        candidates(player, null).forEach(function (el) {
+        candidates(player, null, true).forEach(function (el) {
             var r = el.getBoundingClientRect()
             var s = r.bottom * 4 - r.left
             if (s > bestScore) {
@@ -158,14 +188,37 @@
         return best
     }
 
+    // Entering the player controls: the "Skip Intro / Ending" button when it's
+    // shown, otherwise the left end of the bottom control bar. Both appear on the
+    // render after wakeControls, which can take a while on a slow TV, so look
+    // every frame until something shows. A newer key press cancels the wait.
+    var entryRun = 0
+    function enterControls(player, dir) {
+        var run = ++entryRun
+        var deadline = Date.now() + ENTRY_WAIT_MS
+        function attempt() {
+            if (run !== entryRun || !player.isConnected) return
+            var skip = player.querySelector(SKIP_BUTTON)
+            if (skip && isShown(skip)) return focus(skip, dir, true)
+            var control = bottomLeftControl(player)
+            // The skip button renders with the controls, so once they show it isn't coming.
+            if (control && (Date.now() >= deadline || !skip)) return focus(control, dir, true)
+            if (Date.now() < deadline) requestAnimationFrame(attempt)
+        }
+        requestAnimationFrame(attempt)
+    }
+
     var focused = null
 
-    function focus(el, dir) {
+    // inPlayer: the player doesn't scroll, and its controls may still be sliding
+    // in, so scrolling them into view would scroll the player's clipped drawer.
+    function focus(el, dir, inPlayer) {
         if (focused && focused !== el) focused.removeAttribute(FOCUS_ATTR)
         if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1")
         el.focus({ preventScroll: true })
         el.setAttribute(FOCUS_ATTR, "")
         focused = el
+        if (inPlayer) return
         el.scrollIntoView({
             block: dir === "up" || dir === "down" ? "center" : "nearest",
             inline: "nearest",
@@ -174,6 +227,7 @@
     }
 
     function clearFocus() {
+        entryRun++
         if (focused) focused.removeAttribute(FOCUS_ATTR)
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
         focused = null
@@ -186,13 +240,13 @@
         }
     }, true)
 
-    function move(dir, root) {
+    function move(dir, root, shownOnly) {
         var active = document.activeElement
         var current = focused && focused.isConnected ? focused :
             (active && active !== document.body && active !== document.documentElement ? active : null)
         if (current && root && !root.contains(current)) current = null
-        var next = current ? nearest(current, dir, root) : first(root)
-        if (next) focus(next, dir)
+        var next = current ? nearest(current, dir, root, shownOnly) : first(root)
+        if (next) focus(next, dir, shownOnly)
         return !!next
     }
 
@@ -207,23 +261,41 @@
         return !/^(button|checkbox|radio|range|submit|reset|file|color|image)$/i.test(el.type)
     }
 
+    function consume(e) {
+        e.preventDefault()
+        e.stopPropagation()
+    }
+
+    // OK in the player: press the focused control, or play / pause. Handled here
+    // because the player's own Enter shortcut would pause and cancel the click.
+    function playerEnter(e, video) {
+        var player = playerRoot(video)
+        if (inControls(player)) {
+            consume(e)
+            wakeControls(player)
+            focused.click()
+            return
+        }
+        var active = document.activeElement
+        if (!active || active === document.body || active === video) {
+            consume(e)
+            if (video.paused) video.play()
+            else video.pause()
+        }
+    }
+
     window.addEventListener("keydown", function (e) {
         if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
         var dir = DIRS[e.key]
         var active = document.activeElement
+        var root = scope()
+        var video = root ? null : playerVideo()
 
         if (e.key === "Enter" || e.key === "NumpadEnter") {
-            var video = playerVideo()
+            if (video) return playerEnter(e, video)
             if (focused && focused.isConnected && active === focused && !focused.matches(NATIVE_CLICK)) {
-                e.preventDefault()
-                e.stopPropagation()
+                consume(e)
                 focused.click()
-            } else if (video && (!active || active === document.body || active === video)) {
-                // OK with no player control focused: play / pause.
-                e.preventDefault()
-                e.stopPropagation()
-                if (video.paused) video.play()
-                else video.pause()
             }
             return
         }
@@ -234,45 +306,48 @@
         // Menus and listboxes move with the arrow keys themselves.
         if (active && active.closest && active.closest(SELF_NAV)) return
 
-        var root = scope()
-        var video = root ? null : playerVideo()
         if (video) {
             var player = playerRoot(video)
-            var inControls = focused && focused.isConnected && player.contains(focused)
+            var controls = inControls(player)
             // Left/right seek unless a player control is focused.
-            if (!inControls && (dir === "left" || dir === "right")) return
-            e.preventDefault()
-            e.stopPropagation()
+            if (!controls && (dir === "left" || dir === "right")) return
+            consume(e)
             wakeControls(player)
-            if (inControls) {
-                if (!move(dir, player) && dir === "down") clearFocus() // back to seeking
+            if (controls) {
+                if (!move(dir, player, true) && dir === "down") clearFocus() // back to seeking
                 return
             }
-            // Let the controls appear before looking for them.
-            setTimeout(function () {
-                var target = playerEntry(player)
-                if (target) focus(target, dir)
-            }, 120)
+            enterControls(player, dir)
             return
         }
 
-        if (move(dir, root)) {
-            e.preventDefault()
-            e.stopPropagation()
-        }
+        if (move(dir, root, false)) consume(e)
     }, true)
+
+    function escape() {
+        var target = document.activeElement || document.body
+        target.dispatchEvent(new KeyboardEvent("keydown", {
+            key: "Escape", code: "Escape", keyCode: 27, bubbles: true, cancelable: true,
+        }))
+    }
 
     window.__seanimeTv = {
         back: function () {
-            var root = scope()
-            if (root) {
-                var target = document.activeElement || document.body
-                target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, bubbles: true }))
+            if (scope()) {
+                escape()
                 return true
             }
             var video = playerVideo()
-            if (video && focused && playerRoot(video).contains(focused)) {
+            if (!video) return false
+            var player = playerRoot(video)
+            if (inControls(player)) {
                 clearFocus()
+                return true
+            }
+            // The full-size player shrinks to the mini player, like Escape does.
+            // From the mini player (not found here, it's small) Back works as usual.
+            if (video.closest(PLAYER_DRAWER)) {
+                escape()
                 return true
             }
             return false
