@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.24
+
+- 🦺 Android TV: Holding OK on the remote now counts as one press, so it no longer starts the same stream several times (which could fail with "no torrents found" and close the player) or toggle pause repeatedly
+
 ## v4.8.23
 
 - 🦺 Android TV: Skip Intro/Ending can be reached and pressed with the remote again: up/down in the player wake the controls and go to Skip, OK presses it, and the controls stay up while you use them
