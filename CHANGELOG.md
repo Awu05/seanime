@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.26
+
+- 🦺 Video player: Switching episodes no longer cancels the new episode while it loads, which left the player stuck on "Downloading metadata..." (the player told the server the stream ended several times instead of once)
+
 ## v4.8.25
 
 - 🦺 Video player: Repeated previous/next track presses (e.g. a stuck media key or a headset) now switch only one episode at a time instead of starting several streams at once, which could leave the player stuck on "Downloading metadata..." or fail with "no torrents found"

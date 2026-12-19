@@ -1016,6 +1016,8 @@ export function VideoCore(props: VideoCoreProps) {
     ])
 
     const hasSoughtRef = React.useRef(false)
+    // The stream the lifecycle effect last set up, until it reports that stream as terminated.
+    const lifecyclePlaybackIdRef = React.useRef<string | null>(state.playbackInfo?.id ?? null)
 
     // Lifecycle
     useUpdateEffect(() => {
@@ -1025,7 +1027,11 @@ export function VideoCore(props: VideoCoreProps) {
         // If the playback info is null, the stream is loading or unmounted
         if (!state.playbackInfo) {
             log.info("Cleaning up")
-            dispatchTerminatedEvent()
+            // Only once per stream. This effect re-runs while the next stream is loading (watch
+            // history flags change), and a repeated "terminated" would make the server stop the
+            // new stream it is preparing.
+            if (lifecyclePlaybackIdRef.current) dispatchTerminatedEvent()
+            lifecyclePlaybackIdRef.current = null
             cancelDiscordActivity()
             hasSoughtRef.current = false
             isFirstError.current = true
@@ -1066,6 +1072,8 @@ export function VideoCore(props: VideoCoreProps) {
             currentPlaybackRef.current = null
             videoRef.current = null
         }
+
+        if (state.playbackInfo?.id) lifecyclePlaybackIdRef.current = state.playbackInfo.id
 
         // When a new playback info is received
         if (!!state.playbackInfo?.id && (!currentPlaybackRef.current || state.playbackInfo.id !== currentPlaybackRef.current)) {
