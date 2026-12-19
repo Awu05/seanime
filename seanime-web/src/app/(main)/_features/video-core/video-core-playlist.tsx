@@ -8,6 +8,7 @@ import { useNakamaWatchParty } from "@/app/(main)/_features/nakama/nakama-manage
 import { usePlaylistManager } from "@/app/(main)/_features/playlists/_containers/global-playlist-manager"
 import { VideoCoreNextButton, VideoCorePreviousButton } from "@/app/(main)/_features/video-core/video-core-control-bar"
 import { VideoCore_PlaybackType, VideoCoreLifecycleState } from "@/app/(main)/_features/video-core/video-core.atoms"
+import { EpisodeSwitchGuard } from "@/app/(main)/_features/video-core/video-core-episode-switch-guard"
 import { useHandleStartDebridStream } from "@/app/(main)/entry/_containers/debrid-stream/_lib/handle-debrid-stream"
 import {
     __debridStream_autoSelectFileAtom,
@@ -34,6 +35,8 @@ import { useUpdateEffect } from "react-use"
 import { toast } from "sonner"
 
 export type VideoCorePlaylistState = {
+    // Identifies the loaded stream, so a new stream can be told apart from the current one.
+    streamKey: string
     type: VideoCore_PlaybackType
     episodes: Anime_Episode[]
     previousEpisode: Anime_Episode | null
@@ -48,6 +51,9 @@ type VideoCorePlaylistPlayEpisodeFunction = (which: "previous" | "next") => void
 const log = logger("VIDEO CORE PLAYLIST")
 
 export const vc_playlistState = atom<VideoCorePlaylistState | null>(null)
+
+// Shared by every useVideoCorePlaylist() instance: the button, shortcut, media keys and autoplay all switch episodes.
+const episodeSwitchGuard = new EpisodeSwitchGuard(10_000)
 
 // call once, maintains playlist state
 export function useVideoCorePlaylistSetup(providedState: VideoCoreLifecycleState,
@@ -107,6 +113,7 @@ export function useVideoCorePlaylistSetup(providedState: VideoCoreLifecycleState
             previousEpisode: previousEpisode?.episodeNumber,
         })
         setPlaylistState({
+            streamKey: playbackInfo.id || `${mediaId}:${currProgressNumber}:${playbackInfo.streamUrl}`,
             type: playbackType!,
             episodes: episodes ?? [],
             currentEpisode,
@@ -115,7 +122,7 @@ export function useVideoCorePlaylistSetup(providedState: VideoCoreLifecycleState
             animeEntry,
             onPlayEpisode,
         })
-    }, [animeEntry, playbackInfo?.id, currentEpisode, previousEpisode, nextEpisode, onPlayEpisode])
+    }, [animeEntry, playbackInfo?.id, playbackInfo?.streamUrl, currentEpisode, previousEpisode, nextEpisode, onPlayEpisode])
 }
 
 export function useVideoCorePlaylist(onNoNextEpisode?: () => void) {
@@ -267,18 +274,24 @@ export function useVideoCorePlaylist(onNoNextEpisode?: () => void) {
 
         log.info("Requesting episode", which)
 
+        const beginSwitch = () => {
+            if (episodeSwitchGuard.tryBegin(playlistState.streamKey)) return true
+            log.warning("Ignoring episode request, a switch from this stream is already in progress", which)
+            return false
+        }
+
         // If global playlist is active, use it instead
         if (globalCurrentPlaylist) {
             log.info("Playing global playlist episode", which)
             switch (which) {
                 case "previous":
-                    if (globalPlaylistPreviousEpisode) {
+                    if (globalPlaylistPreviousEpisode && beginSwitch()) {
                         playGlobalPlaylistEpisode("previous", true)
                     }
                     break
                 case "next":
                     if (globalPlaylistNextEpisode) {
-                        playGlobalPlaylistEpisode("next", true)
+                        if (beginSwitch()) playGlobalPlaylistEpisode("next", true)
                     } else {
                         log.info("No next episode in global playlist, terminating stream")
                         onNoNextEpisode?.()
@@ -312,6 +325,8 @@ export function useVideoCorePlaylist(onNoNextEpisode?: () => void) {
             }
             return
         }
+
+        if (!beginSwitch()) return
 
         log.info("Playing episode", episode)
 

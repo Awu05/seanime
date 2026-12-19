@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.25
+
+- 🦺 Video player: Repeated previous/next track presses (e.g. a stuck media key or a headset) now switch only one episode at a time instead of starting several streams at once, which could leave the player stuck on "Downloading metadata..." or fail with "no torrents found"
+
 ## v4.8.24
 
 - 🦺 Android TV: Holding OK on the remote now counts as one press, so it no longer starts the same stream several times (which could fail with "no torrents found" and close the player) or toggle pause repeatedly
