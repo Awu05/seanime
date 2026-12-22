@@ -493,6 +493,15 @@ func (c *Client) GetExternalPlayerStreamingUrl(clientId string) string {
 		c.streamURLQuery(clientId)
 }
 
+// GetLocalStreamingUrl returns a URL the server itself can read the file from, or "" if its address is unknown.
+func (c *Client) GetLocalStreamingUrl(file *torrent.File, clientId string) string {
+	if c.repository.localServerURI == "" || file == nil {
+		return ""
+	}
+	return c.repository.localServerURI + "/api/v1/torrentstream/stream/" + url.PathEscape(file.DisplayPath()) +
+		c.streamURLQuery(clientId)
+}
+
 func (c *Client) AddTorrent(ctx context.Context, id string) (*torrent.Torrent, error) {
 	tc := c.torrentClient.Load()
 	if tc == nil {

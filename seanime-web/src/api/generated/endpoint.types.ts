@@ -2388,6 +2388,22 @@ export type TorrentstreamStartStream_Variables = {
      *  play natively. Only meaningful when playbackType is "nativeplayer".
      */
     unsupportedVideoCodecs?: Array<string>
+    /**
+     *  UnsupportedAudioCodecs lists audio codecs ("AC3", "EAC3", "DTS", "TRUEHD") the client's
+     *  browser can't decode. Only meaningful when playbackType is "nativeplayer".
+     *
+     *  UnsupportedAudioCodecs lists audio codecs ("AC3", "EAC3", "DTS", "TRUEHD") the client's
+     *  browser can't decode. Only meaningful when playbackType is "nativeplayer".
+     */
+    unsupportedAudioCodecs?: Array<string>
+    /**
+     *  CanPlayHls is whether the client's browser can play HLS. The audio support is only
+     *  used when this is set.
+     *
+     *  CanPlayHls is whether the client's browser can play HLS. The audio support is only
+     *  used when this is set.
+     */
+    canPlayHls?: boolean
 }
 
 /**

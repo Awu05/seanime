@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.28
+
+- 🦺 Torrent streaming: Videos whose audio the browser can't decode (e.g. AC3, DTS) now play with sound in the built-in player. The browser reports which audio formats it can play, and the server converts the audio through the transcoder only when needed. If it can't (transcoding is off, or the browser can't play HLS), a message says why and what to do
+- 🦺 Torrent streaming: A release whose converted stream the browser can't decode now retries another release, like a direct stream does
+- 🔒 Media streaming: Auth tokens in stream addresses are hidden in the server logs
+
 ## v4.8.27
 
 - 🦺 Torrent & debrid streaming: Anime with no episode count on AniList and no metadata (common for 18+ entries) now list episodes you can pick a torrent for, instead of an empty page. Episodes past the list can still be streamed, the list grows to your next episode, movies show one episode, and unreleased anime show none

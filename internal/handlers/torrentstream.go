@@ -7,6 +7,7 @@ import (
 	"seanime/internal/api/metadata"
 	"seanime/internal/core"
 	"seanime/internal/database/models"
+	"seanime/internal/directstream"
 	"seanime/internal/events"
 	hibiketorrent "seanime/internal/extension/hibike/torrent"
 	"seanime/internal/torrentstream"
@@ -155,6 +156,12 @@ func (h *Handler) HandleTorrentstreamStartStream(c echo.Context) error {
 		// UnsupportedVideoCodecs lists video codecs (e.g. "HEVC") the client's browser can't
 		// play natively. Only meaningful when playbackType is "nativeplayer".
 		UnsupportedVideoCodecs []string `json:"unsupportedVideoCodecs,omitempty"`
+		// UnsupportedAudioCodecs lists audio codecs ("AC3", "EAC3", "DTS", "TRUEHD") the client's
+		// browser can't decode. Only meaningful when playbackType is "nativeplayer".
+		UnsupportedAudioCodecs []string `json:"unsupportedAudioCodecs,omitempty"`
+		// CanPlayHls is whether the client's browser can play HLS. The audio support is only
+		// used when this is set.
+		CanPlayHls *bool `json:"canPlayHls,omitempty"`
 	}
 
 	var b body
@@ -178,6 +185,7 @@ func (h *Handler) HandleTorrentstreamStartStream(c echo.Context) error {
 		PlaybackType:           b.PlaybackType,
 		BatchEpisodeFiles:      b.BatchEpisodeFiles,
 		UnsupportedVideoCodecs: b.UnsupportedVideoCodecs,
+		AudioSupport:           clientAudioSupport(b.UnsupportedAudioCodecs, b.CanPlayHls),
 	}
 
 	session := h.getStreamSession(c)
@@ -195,6 +203,14 @@ func (h *Handler) HandleTorrentstreamStartStream(c echo.Context) error {
 	}
 
 	return h.RespondWithData(c, true)
+}
+
+// clientAudioSupport is the audio support a start request reported, nil if it didn't report it.
+func clientAudioSupport(unsupportedCodecs []string, canPlayHls *bool) *directstream.ClientAudioSupport {
+	if canPlayHls == nil {
+		return nil
+	}
+	return &directstream.ClientAudioSupport{UnsupportedCodecs: unsupportedCodecs, CanPlayHls: *canPlayHls}
 }
 
 // HandleTorrentstreamStopStream

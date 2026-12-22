@@ -52,6 +52,7 @@ type (
 		mediaPlayerRepository           *mediaplayer.Repository // guarded by playback.listenerMu; read via mediaPlayer()
 		mediaPlayerSubscriberID         string                  // unique per repository, since all share one media player
 		streamTokenFunc                 func() string           // see NewRepositoryOptions.StreamTokenFunc
+		localServerURI                  string                  // see NewRepositoryOptions.LocalServerURI
 		directStreamManager             *directstream.Manager
 		nativePlayer                    *nativeplayer.NativePlayer
 		logger                          *zerolog.Logger
@@ -115,6 +116,11 @@ type (
 		// StreamTokenFunc returns a token letting an external player fetch this repository's
 		// stream (see core.StreamScope), or "" when none is needed. Optional.
 		StreamTokenFunc func() string
+		// LocalServerURI is the server's own address on this machine, e.g. http://127.0.0.1:43211.
+		// The transcoder reads torrent files through it. Optional, without it audio isn't transcoded.
+		// Only for per-profile session repositories: the stream endpoint serves the requesting
+		// session's file, so this URL would serve the wrong one for any other repository.
+		LocalServerURI string
 	}
 )
 
@@ -133,6 +139,7 @@ func NewRepository(opts *NewRepositoryOptions) *Repository {
 		playbackManager:                 opts.PlaybackManager,
 		mediaPlayerSubscriberID:         "torrentstream-" + uuid.NewString(),
 		streamTokenFunc:                 opts.StreamTokenFunc,
+		localServerURI:                  opts.LocalServerURI,
 		logger:                          opts.Logger,
 		db:                              opts.Database,
 		directStreamManager:             opts.DirectStreamManager,

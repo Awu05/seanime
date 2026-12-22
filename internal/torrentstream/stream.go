@@ -95,6 +95,9 @@ type StartStreamOptions struct {
 	// PlaybackTypeNativePlayer - other playback types don't go through the browser's video
 	// element, so codec compatibility isn't a constraint there.
 	UnsupportedVideoCodecs []string
+	// AudioSupport is what the client's browser reported it can play, nil if it didn't report it.
+	// Only meaningful for PlaybackTypeNativePlayer.
+	AudioSupport *directstream.ClientAudioSupport
 	// ExcludedReleases are auto-selected releases that already failed to play on the client
 	// (see RetryAfterPlaybackFailure); auto-select never picks them again.
 	ExcludedReleases []string
@@ -311,6 +314,8 @@ func (r *Repository) StartStream(ctx context.Context, opts *StartStreamOptions) 
 				OnTerminate: func() {
 					r.stopStream(false)
 				},
+				TranscodeSourceUrl: r.client.GetLocalStreamingUrl(torrentToStream.File, opts.ClientId),
+				AudioSupport:       opts.AudioSupport,
 			})
 			if err != nil {
 				r.logger.Error().Err(err).Msg("torrentstream: Failed to prepare new stream")

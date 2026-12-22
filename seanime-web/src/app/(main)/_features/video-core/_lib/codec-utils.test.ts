@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
+    canPlayHls,
     checkCodecSupport,
     getLearnedUnsupportedVideoCodecs,
+    getUnsupportedAudioCodecs,
     getUnsupportedVideoCodecs,
     isMatroskaUnsupported,
     learnUnsupportedVideoCodecs,
@@ -117,6 +119,45 @@ describe("getUnsupportedVideoCodecs", () => {
 
     it("does not flag codecs the browser maybe supports (avoid false positives)", () => {
         expect(getUnsupportedVideoCodecs(() => "maybe")).toEqual([])
+    })
+})
+
+describe("getUnsupportedAudioCodecs", () => {
+    it("flags every known problem codec when the browser reports no support at all", () => {
+        expect(getUnsupportedAudioCodecs(() => "")).toEqual(["AC3", "EAC3", "DTS", "TRUEHD"])
+    })
+
+    it("flags only the codecs the browser can't probably play", () => {
+        const canPlayType = (codec: string) => codec.includes("\"ac-3\"") || codec.includes("\"ec-3\"") ? "probably" as const : "" as const
+        expect(getUnsupportedAudioCodecs(canPlayType)).toEqual(["DTS", "TRUEHD"])
+    })
+
+    it("counts any of a codec's probes as support", () => {
+        const canPlayType = (codec: string) => codec.includes("dts+") ? "probably" as const : "" as const
+        expect(getUnsupportedAudioCodecs(canPlayType)).toEqual(["AC3", "EAC3", "TRUEHD"])
+    })
+
+    it("flags codecs the browser only maybe supports, since a wrong guess plays the video without sound", () => {
+        expect(getUnsupportedAudioCodecs(() => "maybe")).toEqual(["AC3", "EAC3", "DTS", "TRUEHD"])
+    })
+
+    it("does not flag codecs the browser probably supports", () => {
+        expect(getUnsupportedAudioCodecs(() => "probably")).toEqual([])
+    })
+})
+
+describe("canPlayHls", () => {
+    it("is true with hls.js", () => {
+        expect(canPlayHls({ hlsJsSupported: true, canPlayType: () => "" })).toBe(true)
+    })
+
+    it("is true with native HLS", () => {
+        const canPlayType = (codec: string) => codec === "application/vnd.apple.mpegurl" ? "maybe" as const : "" as const
+        expect(canPlayHls({ hlsJsSupported: false, canPlayType })).toBe(true)
+    })
+
+    it("is false with neither", () => {
+        expect(canPlayHls({ hlsJsSupported: false, canPlayType: () => "" })).toBe(false)
     })
 })
 

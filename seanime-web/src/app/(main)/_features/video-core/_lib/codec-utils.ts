@@ -45,6 +45,33 @@ export function getUnsupportedVideoCodecs(canPlayType: (codec: string) => "proba
         .map(({ name }) => name)
 }
 
+// KNOWN_PROBLEM_AUDIO_CODECS lists audio codecs common in anime releases that most browsers can't
+// decode, each with the MIME codec strings to probe. Names must match the server's audioCodecName
+// (internal/directstream/audio_codec.go), which converts the audio when the browser can't decode it.
+// Only "probably" counts as support: wrongly flagging a codec costs a cheap audio conversion, while
+// wrongly trusting it plays the video without sound.
+const KNOWN_PROBLEM_AUDIO_CODECS: { name: string, mimeCodecs: string[] }[] = [
+    { name: "AC3", mimeCodecs: ["audio/mp4; codecs=\"ac-3\""] },
+    { name: "EAC3", mimeCodecs: ["audio/mp4; codecs=\"ec-3\""] },
+    { name: "DTS", mimeCodecs: ["audio/mp4; codecs=\"dtsc\"", "audio/mp4; codecs=\"dts-\"", "audio/mp4; codecs=\"dts+\""] },
+    { name: "TRUEHD", mimeCodecs: ["audio/mp4; codecs=\"mlpa\""] },
+]
+
+export function getUnsupportedAudioCodecs(canPlayType: (codec: string) => "probably" | "maybe" | ""): string[] {
+    return KNOWN_PROBLEM_AUDIO_CODECS
+        .filter(({ mimeCodecs }) => !mimeCodecs.some(mimeCodec => canPlayType(mimeCodec) === "probably"))
+        .map(({ name }) => name)
+}
+
+// canPlayHls reports whether the player can play HLS: through hls.js where Media Source Extensions
+// are available (see video-core-hls.ts), otherwise natively.
+export function canPlayHls(options: {
+    hlsJsSupported: boolean
+    canPlayType: (codec: string) => "probably" | "maybe" | ""
+}): boolean {
+    return options.hlsJsSupported || options.canPlayType("application/vnd.apple.mpegurl") !== ""
+}
+
 // isMatroskaUnsupported reports whether the browser can't play MKV files, the format most anime
 // releases use. Chromium plays H.264/AAC MKVs even when canPlayType says otherwise; other browsers
 // (Firefox, Safari) are asked, so one that gains MKV support isn't flagged.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/rs/zerolog"
 	"path/filepath"
+	"seanime/internal/util"
 )
 
 type AudioStream struct {
@@ -15,7 +16,7 @@ type AudioStream struct {
 
 // NewAudioStream creates a new AudioStream for a file, at a given audio index.
 func NewAudioStream(file *FileStream, idx int32, logger *zerolog.Logger, settings *Settings) *AudioStream {
-	logger.Trace().Str("file", filepath.Base(file.Path)).Int32("idx", idx).Msgf("trancoder: Creating audio stream")
+	logger.Trace().Str("file", filepath.Base(util.RedactURLSecrets(file.Path))).Int32("idx", idx).Msgf("trancoder: Creating audio stream")
 	ret := new(AudioStream)
 	ret.index = idx
 	ret.logger = logger

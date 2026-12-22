@@ -21,7 +21,7 @@ import React from "react"
 import { toast } from "sonner"
 import { useWebsocketMessageListener, useWebsocketSender } from "../../_hooks/handle-websockets"
 import { useSkipData } from "../video-core/_lib/aniskip"
-import { formatHlsFatalErrorMessage } from "./native-player-error"
+import { formatHlsFatalErrorMessage, isHlsCodecError } from "./native-player-error"
 import { shouldApplyNativePlayerEvent } from "./native-player-lifecycle"
 import { getSubtitleEvents, isSubtitleBatchCurrent } from "./native-player-subtitles"
 import { nativePlayer_stateAtom } from "./native-player.atoms"
@@ -312,14 +312,14 @@ export function NativePlayer() {
     // had nowhere to go: nothing set state.playbackError except the backend's websocket "error"
     // event, so an unrecoverable client-side failure left the player frozen on a buffering
     // spinner forever with no indication anything was wrong.
-    function handleFatalPlaybackError(reason: string) {
+    function handleFatalPlaybackError(reason: string, isHlsDecodeFailure = false) {
         log.error("Fatal playback error", reason)
 
         // The browser couldn't decode this torrent release: let the server remember its codecs for
         // this device and retry auto-select with another release. If it retries, its
         // "open-and-await" event puts the player back into a loading state on its own.
         const errorCode = videoElement?.error?.code
-        const isDecodeFailure = errorCode === MediaError.MEDIA_ERR_DECODE || errorCode === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
+        const isDecodeFailure = isHlsDecodeFailure || errorCode === MediaError.MEDIA_ERR_DECODE || errorCode === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED
         if (isDecodeFailure && lastPlaybackTypeRef.current === "torrent") {
             reportTorrentPlaybackFailure({ clientId: clientId || "" }, {
                 onSuccess: data => {
@@ -430,9 +430,9 @@ export function NativePlayer() {
                 state={ps}
                 aniSkipData={aniSkipData}
                 onTerminateStream={handleTerminateStream}
-                onError={handleFatalPlaybackError}
+                onError={reason => handleFatalPlaybackError(reason)}
                 onStalled={handlePlaybackStalled}
-                onHlsFatalError={err => handleFatalPlaybackError(formatHlsFatalErrorMessage(err))}
+                onHlsFatalError={err => handleFatalPlaybackError(formatHlsFatalErrorMessage(err), isHlsCodecError(err))}
             />
         </>
     )

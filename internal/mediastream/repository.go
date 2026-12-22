@@ -9,6 +9,7 @@ import (
 	"seanime/internal/mediastream/optimizer"
 	"seanime/internal/mediastream/transcoder"
 	"seanime/internal/mediastream/videofile"
+	"seanime/internal/util"
 	"seanime/internal/util/filecache"
 	"sync"
 
@@ -215,7 +216,7 @@ func (r *Repository) TranscoderIsInitialized() bool {
 }
 
 func (r *Repository) RequestTranscodeStream(filepath string, clientId string) (ret *MediaContainer, err error) {
-	r.logger.Debug().Str("filepath", filepath).Str("clientId", clientId).Msg("mediastream: Transcode stream requested")
+	r.logger.Debug().Str("filepath", util.RedactURLSecrets(filepath)).Str("clientId", clientId).Msg("mediastream: Transcode stream requested")
 
 	if !r.IsInitialized() {
 		return nil, errors.New("module not initialized")
@@ -238,7 +239,7 @@ func (r *Repository) RequestTranscodeStream(filepath string, clientId string) (r
 }
 
 func (r *Repository) RequestPreloadTranscodeStream(filepath string) (err error) {
-	r.logger.Debug().Str("filepath", filepath).Msg("mediastream: Transcode stream preloading requested")
+	r.logger.Debug().Str("filepath", util.RedactURLSecrets(filepath)).Msg("mediastream: Transcode stream preloading requested")
 
 	if !r.IsInitialized() {
 		return errors.New("module not initialized")
@@ -291,7 +292,7 @@ func (r *Repository) PreloadFirstSegments(filepath string, clientId string) {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 func (r *Repository) RequestDirectPlay(filepath string, clientId string) (ret *MediaContainer, err error) {
-	r.logger.Debug().Str("filepath", filepath).Msg("mediastream: Direct play requested")
+	r.logger.Debug().Str("filepath", util.RedactURLSecrets(filepath)).Msg("mediastream: Direct play requested")
 
 	if !r.IsInitialized() {
 		return nil, errors.New("module not initialized")
@@ -303,7 +304,7 @@ func (r *Repository) RequestDirectPlay(filepath string, clientId string) (ret *M
 }
 
 func (r *Repository) RequestPreloadDirectPlay(filepath string) (err error) {
-	r.logger.Debug().Str("filepath", filepath).Msg("mediastream: Direct stream preloading requested")
+	r.logger.Debug().Str("filepath", util.RedactURLSecrets(filepath)).Msg("mediastream: Direct stream preloading requested")
 
 	if !r.IsInitialized() {
 		return errors.New("module not initialized")
