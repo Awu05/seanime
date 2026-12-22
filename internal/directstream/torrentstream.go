@@ -203,7 +203,7 @@ func (m *Manager) PlayTorrentStream(ctx context.Context, opts PlayTorrentStreamO
 		return nil, fmt.Errorf("cannot play local file, could not create episode collection: %w", err)
 	}
 
-	episode, ok := episodeCollection.FindEpisodeByAniDB(opts.AnidbEpisode)
+	episode, ok := episodeCollection.EpisodeToStream(opts.AnidbEpisode)
 	if !ok {
 		return nil, fmt.Errorf("cannot play torrent stream, could not find episode: %s", opts.AnidbEpisode)
 	}

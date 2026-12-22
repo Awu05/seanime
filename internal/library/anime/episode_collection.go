@@ -22,6 +22,8 @@ import (
 var episodeCollectionCache = result.NewBoundedCache[int, *EpisodeCollection](10)
 var EpisodeCollectionFromLocalFilesCache = result.NewBoundedCache[int, *EpisodeCollection](10)
 
+const unknownEpisodeCountPlaceholders = 12
+
 func ClearEpisodeCollectionCache() {
 	episodeCollectionCache.Clear()
 	EpisodeCollectionFromLocalFilesCache.Clear()
@@ -33,6 +35,8 @@ type (
 		HasMappingError bool                    `json:"hasMappingError"`
 		Episodes        []*Episode              `json:"episodes"`
 		Metadata        *metadata.AnimeMetadata `json:"metadata"`
+		// Set when the episode count is unknown, builds the placeholder for any episode number
+		newPlaceholder func(episodeNumber int) *Episode
 	}
 )
 
@@ -134,12 +138,10 @@ func NewEpisodeCollection(ctx context.Context, opts NewEpisodeCollectionOptions)
 	if info == nil || info.EpisodesToDownload == nil {
 		opts.Logger.Debug().Msg("torrentstream: no episodes found from AniDB, using AniList")
 		mediaWrapper := opts.MetadataProviderRef.Get().GetAnimeMetadataWrapper(opts.Media, nil)
-		for epIdx := range opts.Media.GetCurrentEpisodeCount() {
-			episodeNumber := epIdx + 1
-
+		newPlaceholder := func(episodeNumber int) *Episode {
 			episodeMetadata := mediaWrapper.GetEpisodeMetadata(strconv.Itoa(episodeNumber))
 
-			episode := &Episode{
+			return &Episode{
 				Type:                  LocalFileTypeMain,
 				DisplayTitle:          fmt.Sprintf("Episode %d", episodeNumber),
 				EpisodeTitle:          opts.Media.GetPreferredTitle(),
@@ -163,7 +165,13 @@ func NewEpisodeCollection(ctx context.Context, opts NewEpisodeCollectionOptions)
 				MetadataIssue: "",
 				BaseAnime:     opts.Media,
 			}
-			ec.Episodes = append(ec.Episodes, episode)
+		}
+		episodeCount, isGuess := fallbackEpisodeCount(opts.Media, opts.AnimeMetadata)
+		for episodeNumber := 1; episodeNumber <= episodeCount; episodeNumber++ {
+			ec.Episodes = append(ec.Episodes, newPlaceholder(episodeNumber))
+		}
+		if isGuess {
+			ec.newPlaceholder = newPlaceholder
 		}
 		ec.HasMappingError = true
 		return
@@ -195,6 +203,24 @@ func NewEpisodeCollection(ctx context.Context, opts NewEpisodeCollectionOptions)
 	episodeCollectionCache.SetT(opts.Media.ID, ec, time.Minute*10)
 
 	return
+}
+
+// fallbackEpisodeCount returns how many episodes to list when there is no download info,
+// and whether that count is a guess because nothing says how many episodes have aired.
+func fallbackEpisodeCount(media *anilist.BaseAnime, animeMetadata *metadata.AnimeMetadata) (count int, isGuess bool) {
+	if count := media.GetCurrentEpisodeCount(); count != -1 {
+		return count, false
+	}
+	if status := media.GetStatus(); status != nil && *status == anilist.MediaStatusNotYetReleased {
+		return 0, false
+	}
+	if format := media.GetFormat(); format != nil && *format == anilist.MediaFormatMovie {
+		return 1, false
+	}
+	if count := animeMetadata.GetMainEpisodeCount(); count > 0 {
+		return count, false
+	}
+	return unknownEpisodeCountPlaceholders, true
 }
 
 /////////
@@ -274,6 +300,32 @@ func (ec *EpisodeCollection) FindEpisodeByAniDB(anidbEpisode string) (*Episode, 
 		}
 	}
 	return nil, false
+}
+
+// EpisodeToStream finds the episode for a stream that is starting.
+// When the episode count is unknown, any episode number can be streamed, not only the listed placeholders.
+func (ec *EpisodeCollection) EpisodeToStream(anidbEpisode string) (*Episode, bool) {
+	if episode, ok := ec.FindEpisodeByAniDB(anidbEpisode); ok {
+		return episode, true
+	}
+	if ec.newPlaceholder == nil {
+		return nil, false
+	}
+	episodeNumber, err := strconv.Atoi(anidbEpisode)
+	if err != nil || episodeNumber < 1 {
+		return nil, false
+	}
+	return ec.newPlaceholder(episodeNumber), true
+}
+
+// ExtendPlaceholders lists placeholder episodes up to episodeNumber when the episode count is unknown.
+func (ec *EpisodeCollection) ExtendPlaceholders(episodeNumber int) {
+	if ec.newPlaceholder == nil {
+		return
+	}
+	for n := len(ec.Episodes) + 1; n <= episodeNumber; n++ {
+		ec.Episodes = append(ec.Episodes, ec.newPlaceholder(n))
+	}
 }
 
 // GetMainLocalFiles returns the *main* local files.

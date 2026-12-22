@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.27
+
+- 🦺 Torrent & debrid streaming: Anime with no episode count on AniList and no metadata (common for 18+ entries) now list episodes you can pick a torrent for, instead of an empty page. Episodes past the list can still be streamed, the list grows to your next episode, movies show one episode, and unreleased anime show none
+- 🦺 Online streaming: Anime without metadata keep the provider's episode titles instead of showing the anime's title on every episode
+
 ## v4.8.26
 
 - 🦺 Video player: Switching episodes no longer cancels the new episode while it loads, which left the player stuck on "Downloading metadata..." (the player told the server the stream ended several times instead of once)

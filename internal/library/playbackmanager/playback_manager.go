@@ -461,7 +461,7 @@ func (pm *PlaybackManager) StartStreamingUsingMediaPlayer(windowTitle string, op
 
 	pm.currentStreamAniDbEpisode = mo.Some(aniDbEpisode)
 
-	if episode, ok := episodeCollection.FindEpisodeByAniDB(aniDbEpisode); ok {
+	if episode, ok := episodeCollection.EpisodeToStream(aniDbEpisode); ok {
 		episodeNumber = episode.EpisodeNumber
 		pm.currentStreamEpisode = mo.Some(episode)
 	} else {
