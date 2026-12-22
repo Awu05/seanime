@@ -3,6 +3,7 @@ package transcoder
 import (
 	"fmt"
 	"path/filepath"
+	"seanime/internal/util"
 
 	"github.com/rs/zerolog"
 )
@@ -15,7 +16,7 @@ type VideoStream struct {
 }
 
 func NewVideoStream(file *FileStream, quality Quality, logger *zerolog.Logger, settings *Settings) *VideoStream {
-	logger.Trace().Str("file", filepath.Base(file.Path)).Any("quality", quality).Msgf("transcoder: Creating video stream")
+	logger.Trace().Str("file", filepath.Base(util.RedactURLSecrets(file.Path))).Any("quality", quality).Msgf("transcoder: Creating video stream")
 	ret := new(VideoStream)
 	ret.quality = quality
 	ret.logger = logger

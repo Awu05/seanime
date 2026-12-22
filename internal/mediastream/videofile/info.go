@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"mime"
 	"path/filepath"
+	"seanime/internal/util"
 	"seanime/internal/util/filecache"
 	"strconv"
 	"strings"
@@ -139,7 +140,7 @@ func (e *MediaInfoExtractor) GetInfo(ffprobePath, path string) (mi *MediaInfo, e
 		return nil, err
 	}
 
-	e.logger.Debug().Str("path", path).Str("hash", hash).Msg("mediastream: Getting media information [MediaInfoExtractor]")
+	e.logger.Debug().Str("path", util.RedactURLSecrets(path)).Str("hash", hash).Msg("mediastream: Getting media information [MediaInfoExtractor]")
 
 	bucketName := fmt.Sprintf("mediastream_mediainfo_%s", hash)
 	bucket := filecache.NewBucket(bucketName, 24*7*52*time.Hour)
@@ -158,7 +159,7 @@ func (e *MediaInfoExtractor) GetInfo(ffprobePath, path string) (mi *MediaInfo, e
 	// Get the media information of the file.
 	mi, err = FfprobeGetInfo(ffprobePath, path, hash)
 	if err != nil {
-		e.logger.Error().Err(err).Str("path", path).Msg("mediastream: Failed to extract media information using FFprobe")
+		e.logger.Error().Err(err).Str("path", util.RedactURLSecrets(path)).Msg("mediastream: Failed to extract media information using FFprobe")
 		return nil, err
 	}
 

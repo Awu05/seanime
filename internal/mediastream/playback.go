@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"seanime/internal/mediastream/videofile"
+	"seanime/internal/util"
 	"seanime/internal/util/result"
 	"strings"
 
@@ -63,7 +64,7 @@ func (p *PlaybackManager) KillAllPlayback() {
 // RequestPlayback is called by the frontend to stream a media file
 func (p *PlaybackManager) RequestPlayback(filepath string, streamType StreamType, clientId string) (ret *MediaContainer, err error) {
 
-	p.logger.Debug().Str("filepath", filepath).Str("clientId", clientId).Any("type", streamType).Msg("mediastream: Requesting playback")
+	p.logger.Debug().Str("filepath", util.RedactURLSecrets(filepath)).Str("clientId", clientId).Any("type", streamType).Msg("mediastream: Requesting playback")
 
 	// Create a new media container
 	ret, err = p.newMediaContainer(filepath, streamType)
@@ -87,7 +88,7 @@ func (p *PlaybackManager) RequestPlayback(filepath string, streamType StreamType
 	// Store the media container for this client.
 	p.clientContainers.Set(clientId, &clientContainer)
 
-	p.logger.Info().Str("filepath", filepath).Str("clientId", clientId).Msg("mediastream: Ready to play media")
+	p.logger.Info().Str("filepath", util.RedactURLSecrets(filepath)).Str("clientId", clientId).Msg("mediastream: Ready to play media")
 
 	ret = &clientContainer
 	return
@@ -111,7 +112,7 @@ func (p *PlaybackManager) HasActiveSessions() bool {
 // PreloadPlayback is called by the frontend to preload a media container so that the data is stored in advanced
 func (p *PlaybackManager) PreloadPlayback(filepath string, streamType StreamType) (ret *MediaContainer, err error) {
 
-	p.logger.Debug().Str("filepath", filepath).Any("type", streamType).Msg("mediastream: Preloading playback")
+	p.logger.Debug().Str("filepath", util.RedactURLSecrets(filepath)).Any("type", streamType).Msg("mediastream: Preloading playback")
 
 	// Create a new media container
 	ret, err = p.newMediaContainer(filepath, streamType)
@@ -121,7 +122,7 @@ func (p *PlaybackManager) PreloadPlayback(filepath string, streamType StreamType
 		return nil, fmt.Errorf("failed to create media container: %v", err)
 	}
 
-	p.logger.Info().Str("filepath", filepath).Msg("mediastream: Ready to play media")
+	p.logger.Info().Str("filepath", util.RedactURLSecrets(filepath)).Msg("mediastream: Ready to play media")
 
 	return
 }
@@ -133,7 +134,7 @@ func (p *PlaybackManager) PreloadPlayback(filepath string, streamType StreamType
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 func (p *PlaybackManager) newMediaContainer(filepath string, streamType StreamType) (ret *MediaContainer, err error) {
-	p.logger.Debug().Str("filepath", filepath).Any("type", streamType).Msg("mediastream: New media container requested")
+	p.logger.Debug().Str("filepath", util.RedactURLSecrets(filepath)).Any("type", streamType).Msg("mediastream: New media container requested")
 	// Get the hash of the file.
 	hash, err := videofile.GetHashFromPath(filepath)
 	if err != nil {

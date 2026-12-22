@@ -196,6 +196,12 @@ func (m *Manager) loadStream(stream Stream) {
 		return
 	}
 
+	if bs, ok := m.getBaseStream(stream); ok && bs.streamCtx.Err() != nil {
+		// Terminated while loading, e.g. the player was closed
+		m.Logger.Debug().Str("clientId", clientId).Msg("directstream: Stream terminated while loading, not starting playback")
+		return
+	}
+
 	m.Logger.Debug().Str("clientId", clientId).Msg("directstream: Signaling native player that stream is ready")
 	m.nativePlayer.Watch(clientId, playbackInfo)
 }

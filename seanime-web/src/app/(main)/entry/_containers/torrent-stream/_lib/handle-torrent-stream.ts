@@ -1,6 +1,12 @@
 import { HibikeTorrent_AnimeTorrent, HibikeTorrent_BatchEpisodeFiles } from "@/api/generated/types"
 import { useTorrentstreamStartStream } from "@/api/hooks/torrentstream.hooks"
-import { browserCannotPlayMatroska, getLearnedUnsupportedVideoCodecs, getUnsupportedVideoCodecs } from "@/app/(main)/_features/video-core/_lib/codec-utils"
+import {
+    browserCannotPlayMatroska,
+    canPlayHls,
+    getLearnedUnsupportedVideoCodecs,
+    getUnsupportedAudioCodecs,
+    getUnsupportedVideoCodecs,
+} from "@/app/(main)/_features/video-core/_lib/codec-utils"
 import {
     ElectronPlaybackMethod,
     PlaybackTorrentStreaming,
@@ -27,6 +33,7 @@ import { logger } from "@/lib/helpers/debug"
 import { WSEvents } from "@/lib/server/ws-events"
 import { __isElectronDesktop__ } from "@/types/constants"
 import { useQueryClient } from "@tanstack/react-query"
+import Hls from "hls.js"
 import { useAtomValue } from "jotai"
 import { useSetAtom } from "jotai/react"
 import React from "react"
@@ -56,6 +63,17 @@ function getRelevantUnsupportedVideoCodecs(playbackType: string): string[] | und
     // Auto-select deprioritizes releases whose name says MKV, the same way it does these codecs.
     if (browserCannotPlayMatroska()) probed.push("MKV")
     return [...new Set([...probed, ...getLearnedUnsupportedVideoCodecs()])]
+}
+
+// The server converts audio the browser can't decode (e.g. AC3) through HLS, if the browser can play HLS.
+function getRelevantAudioSupport(playbackType: string): { unsupportedAudioCodecs: string[], canPlayHls: boolean } | undefined {
+    if (playbackType !== "nativeplayer" || typeof document === "undefined") return undefined
+    const video = document.createElement("video")
+    const canPlayType = (codec: string) => video.canPlayType(codec) as "probably" | "maybe" | ""
+    return {
+        unsupportedAudioCodecs: getUnsupportedAudioCodecs(canPlayType),
+        canPlayHls: canPlayHls({ hlsJsSupported: Hls.isSupported(), canPlayType }),
+    }
 }
 
 export function useHandleStartTorrentStream() {
@@ -107,6 +125,7 @@ export function useHandleStartTorrentStream() {
             batchEpisodeFiles: params.batchEpisodeFiles,
             preload: params.preload,
             unsupportedVideoCodecs: getRelevantUnsupportedVideoCodecs(playbackType),
+            ...getRelevantAudioSupport(playbackType),
         }, {
             onSuccess: () => {
                 // setLoadingState(null)
@@ -133,6 +152,7 @@ export function useHandleStartTorrentStream() {
             clientId: clientId || "",
             preload: params.preload,
             unsupportedVideoCodecs: getRelevantUnsupportedVideoCodecs(playbackType),
+            ...getRelevantAudioSupport(playbackType),
         }, {
             onError: () => {
                 setLoadingState(null)

@@ -1,6 +1,7 @@
 package transcoder
 
 import (
+	"seanime/internal/util"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -136,7 +137,7 @@ func (t *Tracker) KillStreamIfDead(path string) bool {
 			return false
 		}
 	}
-	t.logger.Trace().Msgf("transcoder: Killing stream %s", path)
+	t.logger.Trace().Msgf("transcoder: Killing stream %s", util.RedactURLSecrets(path))
 
 	stream, ok := t.transcoder.streams.Get(path)
 	if !ok {
@@ -172,7 +173,7 @@ func (t *Tracker) KillAudioIfDead(path string, audio int32) bool {
 			return false
 		}
 	}
-	t.logger.Trace().Msgf("Killing audio %d of %s", audio, path)
+	t.logger.Trace().Msgf("Killing audio %d of %s", audio, util.RedactURLSecrets(path))
 
 	stream, ok := t.transcoder.streams.Get(path)
 	if !ok {

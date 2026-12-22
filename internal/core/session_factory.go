@@ -200,6 +200,7 @@ func (a *App) CreateStreamSession(profileID string) *ProfileStreamSession {
 		DirectStreamManager: dsm,
 		NativePlayer:        np,
 		StreamTokenFunc:     streamToken,
+		LocalServerURI:      a.Config.GetServerURI("127.0.0.1"),
 	})
 
 	// Share the anacrolix engine from the App's singleton instead of creating a new one.
