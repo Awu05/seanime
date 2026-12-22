@@ -461,7 +461,7 @@ func (m *Manager) PlayDebridStream(ctx context.Context, filepath string, opts Pl
 		return fmt.Errorf("cannot play local file, could not create episode collection: %w", err)
 	}
 
-	episode, ok := episodeCollection.FindEpisodeByAniDB(opts.AnidbEpisode)
+	episode, ok := episodeCollection.EpisodeToStream(opts.AnidbEpisode)
 	if !ok {
 		return fmt.Errorf("cannot play debrid stream, could not find episode: %s", opts.AnidbEpisode)
 	}

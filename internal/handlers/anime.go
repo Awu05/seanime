@@ -31,6 +31,15 @@ func (h *Handler) getAnimeEpisodeCollection(c echo.Context, mId int) (*anime.Epi
 		return nil, err
 	}
 
+	// When the episode count is unknown, list the next episode to watch even past the placeholders
+	if ec.HasMappingError {
+		if animeCollection, err := h.getAnilistPlatform(c).GetAnimeCollection(c.Request().Context(), false); err == nil && animeCollection != nil {
+			if listEntry, found := animeCollection.GetListEntryFromAnimeId(mId); found {
+				ec.ExtendPlaceholders(listEntry.GetProgressSafe() + 1)
+			}
+		}
+	}
+
 	h.App.FillerManager.HydrateEpisodeFillerData(mId, ec.Episodes, core.GetProfileIDFromContext(c))
 
 	return ec, nil

@@ -300,7 +300,7 @@ func (m *Manager) PlayNakamaStream(ctx context.Context, opts PlayNakamaStreamOpt
 		return fmt.Errorf("cannot play local file, could not create episode collection: %w", err)
 	}
 
-	episode, ok := episodeCollection.FindEpisodeByAniDB(opts.AnidbEpisode)
+	episode, ok := episodeCollection.EpisodeToStream(opts.AnidbEpisode)
 	if !ok {
 		return fmt.Errorf("cannot play nakama stream, could not find episode: %s", opts.AnidbEpisode)
 	}

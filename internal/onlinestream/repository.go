@@ -202,9 +202,14 @@ func (r *Repository) GetMediaEpisodes(provider string, media *anilist.BaseAnime,
 			if foundEpisodeCollection {
 				episode, found := episodeCollection.FindEpisodeByNumber(episodeDetails.Number)
 				if found {
+					title := episode.EpisodeTitle
+					if episodeCollection.HasMappingError {
+						// Without metadata the episode title is only the anime's title
+						title = episodeDetails.Title
+					}
 					episodes = append(episodes, &Episode{
 						Number:      episodeDetails.Number,
-						Title:       episode.EpisodeTitle,
+						Title:       title,
 						Image:       episode.EpisodeMetadata.Image,
 						Description: episode.EpisodeMetadata.Summary,
 						IsFiller:    episode.EpisodeMetadata.IsFiller,
