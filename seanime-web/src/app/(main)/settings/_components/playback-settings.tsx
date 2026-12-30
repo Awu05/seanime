@@ -314,9 +314,9 @@ export function PlaybackSettings() {
                             },
                             {
                                 value: "mediastream",
-                                title: "Transcoding / Direct Play",
+                                title: "Built-in Player",
                                 description: isMediastreamEnabled
-                                    ? "Play local files through an HTML5 video player, available on web."
+                                    ? "Play directly in the browser. Files it can't play are converted by the server."
                                     : "Enable transcoding first to use the browser player.",
                                 icon: MdOutlineBroadcastOnHome,
                                 preview: <MediastreamPreview disabled={!isMediastreamEnabled} />,

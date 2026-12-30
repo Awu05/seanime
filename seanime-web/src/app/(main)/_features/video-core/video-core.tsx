@@ -61,6 +61,7 @@ import { VideoCoreDrawer } from "@/app/(main)/_features/video-core/video-core-dr
 import { useVideoCoreSetupEvents } from "@/app/(main)/_features/video-core/video-core-events"
 import { vc_fullscreenManager, VideoCoreFullscreenManager } from "@/app/(main)/_features/video-core/video-core-fullscreen"
 import {
+    isHLSSrc,
     useVideoCoreHls,
     vc_hlsAudioTracks,
     vc_hlsCurrentAudioTrack,
@@ -1114,7 +1115,7 @@ export function VideoCore(props: VideoCoreProps) {
 
     // A browser that can't play MKV just sits on the file, so say why up front.
     React.useEffect(() => {
-        const message = matroskaPlaybackError(state.playbackInfo?.streamPath, browserCannotPlayMatroska())
+        const message = matroskaPlaybackError(state.playbackInfo?.streamPath, browserCannotPlayMatroska(), isHLSSrc(streamUrl ?? ""))
         if (message) onError?.(message)
     }, [state.playbackInfo?.id])
 

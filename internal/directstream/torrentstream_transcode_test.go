@@ -16,11 +16,13 @@ import (
 )
 
 type fakeTranscodeRequester struct {
-	requestErr error
-	onRequest  func()
-	requested  []string
-	preloaded  []string
-	shutdowns  []string
+	requestErr  error
+	undecodable string
+	probeErr    error
+	onRequest   func()
+	requested   []string
+	preloaded   []string
+	shutdowns   []string
 }
 
 func (f *fakeTranscodeRequester) RequestTranscodeStream(filepath string, clientId string) error {
@@ -29,6 +31,10 @@ func (f *fakeTranscodeRequester) RequestTranscodeStream(filepath string, clientI
 		f.onRequest()
 	}
 	return f.requestErr
+}
+
+func (f *fakeTranscodeRequester) UndecodableCodec(string, []string) (string, error) {
+	return f.undecodable, f.probeErr
 }
 
 func (f *fakeTranscodeRequester) PreloadFirstSegments(filepath string, clientId string) {

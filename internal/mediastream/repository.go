@@ -238,6 +238,19 @@ func (r *Repository) RequestTranscodeStream(filepath string, clientId string) (r
 	return
 }
 
+// UndecodableCodec names the first thing in the file a client can't play. See videofile.MediaInfo.UndecodableCodec.
+func (r *Repository) UndecodableCodec(filepath string, unsupportedCodecs []string) (string, error) {
+	if !r.IsInitialized() {
+		return "", errors.New("module not initialized")
+	}
+
+	mediaInfo, err := r.mediaInfoExtractor.GetInfo(r.settings.MustGet().FfprobePath, filepath)
+	if err != nil {
+		return "", err
+	}
+	return mediaInfo.UndecodableCodec(unsupportedCodecs), nil
+}
+
 func (r *Repository) RequestPreloadTranscodeStream(filepath string) (err error) {
 	r.logger.Debug().Str("filepath", util.RedactURLSecrets(filepath)).Msg("mediastream: Transcode stream preloading requested")
 

@@ -26,13 +26,17 @@ describe("isMatroskaUnsupported", () => {
 
 describe("matroskaPlaybackError", () => {
     it("explains why an MKV file can't play in this browser", () => {
-        expect(matroskaPlaybackError("/Show/Episode 01.MKV", true)).toContain("can't play MKV")
+        expect(matroskaPlaybackError("/Show/Episode 01.MKV", true, false)).toContain("can't play MKV")
+    })
+
+    it("stays quiet when the server converts the MKV file", () => {
+        expect(matroskaPlaybackError("/Show/Episode 01.mkv", true, true)).toBeNull()
     })
 
     it("stays quiet for other files or browsers that play MKV", () => {
-        expect(matroskaPlaybackError("/Show/Episode 01.mp4", true)).toBeNull()
-        expect(matroskaPlaybackError("/Show/Episode 01.mkv", false)).toBeNull()
-        expect(matroskaPlaybackError(undefined, true)).toBeNull()
+        expect(matroskaPlaybackError("/Show/Episode 01.mp4", true, false)).toBeNull()
+        expect(matroskaPlaybackError("/Show/Episode 01.mkv", false, false)).toBeNull()
+        expect(matroskaPlaybackError(undefined, true, false)).toBeNull()
     })
 })
 

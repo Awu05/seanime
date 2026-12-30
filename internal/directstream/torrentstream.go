@@ -6,13 +6,11 @@ import (
 	"net/http"
 	"path/filepath"
 	"seanime/internal/api/anilist"
-	"seanime/internal/events"
 	"seanime/internal/library/anime"
 	"seanime/internal/mkvparser"
 	"seanime/internal/nativeplayer"
 	"seanime/internal/util/result"
 	"seanime/internal/util/torrentutil"
-	"sync/atomic"
 
 	"github.com/anacrolix/torrent"
 	"github.com/google/uuid"
@@ -35,7 +33,6 @@ type TorrentStream struct {
 	// transcodeSourceUrl is where the transcoder reads the file from, empty if it can't
 	transcodeSourceUrl string
 	audioSupport       ClientAudioSupport
-	isTranscoding      atomic.Bool
 }
 
 func (s *TorrentStream) Type() nativeplayer.StreamType {
@@ -135,26 +132,12 @@ func (s *TorrentStream) useAudioTranscode(playbackInfo *nativeplayer.PlaybackInf
 		s.warnSilentAudio(codec, "Play the episode externally to hear it.")
 		return
 	}
-	if s.terminated() {
-		return
-	}
 
 	s.logger.Info().Str("codec", codec).Msg("directstream(torrent): The client can't decode the audio, using HLS transcode")
-	if err := s.manager.transcodeRequester.RequestTranscodeStream(s.transcodeSourceUrl, s.clientId); err != nil {
+	if err := s.startTranscode(playbackInfo, s.transcodeSourceUrl); err != nil {
 		s.logger.Warn().Err(err).Msg("directstream(torrent): Failed to request transcode, falling back to direct stream")
 		s.warnSilentAudio(codec, enableTranscodingHint)
-		return
 	}
-	s.isTranscoding.Store(true)
-	if s.terminated() {
-		// Terminated while the transcode was being requested
-		s.stopTranscode()
-		return
-	}
-	s.manager.transcodeRequester.PreloadFirstSegments(s.transcodeSourceUrl, s.clientId)
-
-	playbackInfo.StreamUrl = "{{SERVER_URL}}/api/v1/mediastream/transcode/master.m3u8?clientId=" + s.clientId
-	playbackInfo.MimeType = "application/x-mpegURL"
 }
 
 func (s *TorrentStream) GetAttachmentByName(filename string) (*mkvparser.AttachmentInfo, bool) {
@@ -239,23 +222,9 @@ func (s *TorrentStream) StreamError(err error) {
 	s.stopTranscode()
 }
 
-func (s *TorrentStream) terminated() bool {
-	return s.streamCtx != nil && s.streamCtx.Err() != nil
-}
-
 // warnSilentAudio tells the user why the video will play without sound, and what to do about it.
 func (s *TorrentStream) warnSilentAudio(codec string, hint string) {
-	if s.manager.wsEventManager == nil {
-		return
-	}
-	s.manager.wsEventManager.SendEventTo(s.clientId, events.WarningToast, fmt.Sprintf(
-		"This file's audio (%s) can't play in this browser, so the video will have no sound. %s", codec, hint))
-}
-
-func (s *TorrentStream) stopTranscode() {
-	if s.isTranscoding.CompareAndSwap(true, false) {
-		s.manager.transcodeRequester.ShutdownTranscodeStream(s.clientId)
-	}
+	s.warnClient(fmt.Sprintf("This file's audio (%s) can't play in this browser, so the video will have no sound. %s", codec, hint))
 }
 
 type PlayTorrentStreamOptions struct {

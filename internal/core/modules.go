@@ -1073,6 +1073,10 @@ func (a *mediastreamTranscodeAdapter) RequestTranscodeStream(filepath string, cl
 	return err
 }
 
+func (a *mediastreamTranscodeAdapter) UndecodableCodec(filepath string, unsupportedCodecs []string) (string, error) {
+	return a.repo.UndecodableCodec(filepath, unsupportedCodecs)
+}
+
 func (a *mediastreamTranscodeAdapter) PreloadFirstSegments(filepath string, clientId string) {
 	a.repo.PreloadFirstSegments(filepath, clientId)
 }

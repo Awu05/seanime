@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -360,6 +361,8 @@ type BaseStream struct {
 
 	manager        *Manager
 	updateProgress sync.Once
+
+	isTranscoding atomic.Bool
 }
 
 var _ Stream = (*BaseStream)(nil)

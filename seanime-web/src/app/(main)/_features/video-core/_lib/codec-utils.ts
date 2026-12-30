@@ -93,8 +93,9 @@ export function browserCannotPlayMatroska(): boolean {
 
 // matroskaPlaybackError explains why streamPath can't play, or returns null when it can. Firefox
 // accepts MKV served as video/webm but can't decode it, so it waits without an error.
-export function matroskaPlaybackError(streamPath: string | undefined, matroskaUnsupported: boolean): string | null {
-    if (!matroskaUnsupported || !streamPath?.toLowerCase().endsWith(".mkv")) return null
+// isConverted is whether the server converts the file to HLS, which plays anywhere.
+export function matroskaPlaybackError(streamPath: string | undefined, matroskaUnsupported: boolean, isConverted: boolean): string | null {
+    if (!matroskaUnsupported || isConverted || !streamPath?.toLowerCase().endsWith(".mkv")) return null
     return "This browser can't play MKV videos. Use Chrome, Edge, Opera or the Seanime desktop app, or use an external player like VLC or MPV."
 }
 

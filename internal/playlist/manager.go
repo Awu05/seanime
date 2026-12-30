@@ -571,7 +571,11 @@ func (m *Manager) playEpisode(episode *anime.PlaylistEpisode) {
 	//	return
 	//}
 
-	if (isLf && data.options.LocalFilePlaybackMethod != ClientPlaybackMethodNativePlayer) ||
+	// "transcode" local files play in the native player too, which replaces its stream on its own
+	localFileUsesNativePlayer := data.options.LocalFilePlaybackMethod == ClientPlaybackMethodNativePlayer ||
+		data.options.LocalFilePlaybackMethod == ClientPlaybackMethodTranscode
+
+	if (isLf && !localFileUsesNativePlayer) ||
 		(isNakama && data.options.LocalFilePlaybackMethod != ClientPlaybackMethodNativePlayer) ||
 		(isTorrentOrDebridStream && data.options.StreamPlaybackMethod != ClientPlaybackMethodNativePlayer) ||
 		episode.WatchType == anime.WatchTypeOnline {

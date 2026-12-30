@@ -10,6 +10,7 @@ import {
 } from "@/app/(main)/_atoms/playback.atoms"
 import { useTorrentstreamAutoplay } from "@/app/(main)/_features/autoplay/autoplay"
 import { __mpt_currentExternalPlayerLinkAtom } from "@/app/(main)/_features/progress-tracking/manual-progress-tracking"
+import { getBrowserAudioSupport, getBrowserUnsupportedVideoCodecs } from "@/app/(main)/_features/video-core/_lib/browser-support"
 import { useServerHMACAuth, useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { useMediastreamActiveOnDevice, useMediastreamCurrentFile } from "@/app/(main)/mediastream/_lib/mediastream.atoms"
 import { clientIdAtom } from "@/app/websocket-provider"
@@ -133,11 +134,14 @@ export function useHandlePlayMedia() {
             return
         }
 
-        // Handle media streaming
+        // Built-in player, converting the file on the server if the browser can't play it
         if (serverStatus?.mediastreamSettings?.transcodeEnabled && mediastreamActiveOnDevice) {
-            setMediastreamFilePath(path)
-            React.startTransition(() => {
-                router.push(`/mediastream?id=${mediaId}`)
+            const { unsupportedAudioCodecs, canPlayHls } = getBrowserAudioSupport()
+            directstreamPlayLocalFile({
+                path,
+                clientId: clientId ?? "",
+                unsupportedCodecs: [...getBrowserUnsupportedVideoCodecs(), ...unsupportedAudioCodecs],
+                canPlayHls,
             })
             return
         }
