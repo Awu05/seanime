@@ -369,23 +369,32 @@
         return r.width * r.height > window.innerWidth * window.innerHeight * 0.5
     }
 
+    // Whether the mini player is open with no page to go back to. Back would then leave the app,
+    // before a second press could close the player.
+    function backWouldLeaveMiniPlayer() {
+        return !!document.querySelector(PLAYER_DRAWER) && !!window.navigation && !window.navigation.canGoBack
+    }
+
     var DOUBLE_BACK_MS = 800
     var lastBackAt = 0
 
     window.__seanimeTv = {
         back: function () {
+            // Closing menus with quick presses must not close the player behind them.
+            if (scope()) {
+                lastBackAt = 0
+                escape()
+                return true
+            }
+
             var now = Date.now()
             var isDouble = now - lastBackAt < DOUBLE_BACK_MS
             lastBackAt = isDouble ? 0 : now
             if (isDouble && closePlayer()) return true
 
-            if (scope()) {
-                escape()
-                return true
-            }
             var video = playerVideo()
             if (!video) {
-                if (!playerCoversScreen()) return false
+                if (!playerCoversScreen()) return backWouldLeaveMiniPlayer()
                 escape()
                 return true
             }
@@ -400,7 +409,7 @@
                 escape()
                 return true
             }
-            return false
+            return backWouldLeaveMiniPlayer()
         },
     }
 })()
