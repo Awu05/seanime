@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.29
+
+- ✨ Video player: Downloaded episodes now play in the same pop-up player as torrent streams instead of opening a separate page. Files the browser can't play are converted by the server when transcoding is on. If a file still fails, the error screen offers the old player page
+- ✨ Android TV: Pressing Back twice quickly closes the player and stops the stream. One press shrinks the player while it loads or shows an error, and Back no longer leaves the app while the mini player is open. Needs the new Android app
+- 🦺 Video player: Finishing an episode only updates your progress if "Automatically update progress" is on and the episode is ahead of your progress. Rewatching no longer lowers it. This also applies to torrent and debrid streams, which used to ignore the setting
+- 🦺 Playlists: The built-in player in the browser continues to the next episode again
+- 🦺 Transcoding: Converted videos no longer stall after a long seek or an audio track switch, or when seeking far into some files
+- 🦺 Transcoding: AV1 and VP9 videos are encoded again when converted, and a stuck encoder is stopped
+- 🦺 Video player: Opening a video right after closing the player no longer leaves it hidden
+- 🦺 Video player: Events from a video that was already replaced can no longer crash the server or update the wrong episode
+
 ## v4.8.28
 
 - 🦺 Torrent streaming: Videos whose audio the browser can't decode (e.g. AC3, DTS) now play with sound in the built-in player. The browser reports which audio formats it can play, and the server converts the audio through the transcoder only when needed. If it can't (transcoding is off, or the browser can't play HLS), a message says why and what to do
