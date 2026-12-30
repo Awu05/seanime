@@ -1,6 +1,7 @@
 package nativeplayer
 
 import (
+	"seanime/internal/library/anime"
 	"seanime/internal/mkvparser"
 )
 
@@ -60,10 +61,18 @@ func (p *NativePlayer) SetTracks(clientId string, tracks []*mkvparser.TrackInfo)
 
 // Error stops the playback and displays an error message.
 func (p *NativePlayer) Error(clientId string, err error) {
+	p.LocalFileError(clientId, err, nil)
+}
+
+// LocalFileError is Error for a local file that failed before the client got its playback info,
+// so that the client can offer another way to play it.
+func (p *NativePlayer) LocalFileError(clientId string, err error, localFile *anime.LocalFile) {
 	p.sendPlayerEventTo(clientId, string(ServerEventError), struct {
-		Error string `json:"error"`
+		Error     string           `json:"error"`
+		LocalFile *anime.LocalFile `json:"localFile,omitempty"`
 	}{
-		Error: err.Error(),
+		Error:     err.Error(),
+		LocalFile: localFile,
 	})
 	p.VideoCore().Reset()
 }

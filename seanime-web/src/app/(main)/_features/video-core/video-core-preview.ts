@@ -44,15 +44,20 @@ export class VideoCorePreviewManager {
         mediaSource: string,
         streamType: VideoCore_VideoPlaybackInfo["streamType"],
         useCustomThumbnailRequest?: boolean,
+        // Only shows frames of the parts already played. For streams converted by the server: it encodes
+        // around one position per client, so loading other parts would interrupt playback.
+        private readonly capturedFramesOnly = false,
     ) {
         this.initializeDummyVideoElement()
         this.videoElement = videoElement
         this.prefetchAheadCount = useCustomThumbnailRequest === false ? 0 : PREFETCH_AHEAD_COUNT
 
         this.isHlsSource = streamType === "hls"
-        this.loadMediaSource(
-            mediaSource + (useCustomThumbnailRequest ? "&thumbnail=true" : ""),
-        )
+        if (!capturedFramesOnly) {
+            this.loadMediaSource(
+                mediaSource + (useCustomThumbnailRequest ? "&thumbnail=true" : ""),
+            )
+        }
 
         this._bindToVideoPlayer()
     }
@@ -126,6 +131,7 @@ export class VideoCorePreviewManager {
         prefetch = true,
     ): Promise<string | undefined> {
         const cachedPreview = this.previewCache.get(segmentIndex)
+        if (this.capturedFramesOnly) return cachedPreview
         if (cachedPreview) {
             if (prefetch) this.prefetchUpcomingSegments(segmentIndex)
             return cachedPreview

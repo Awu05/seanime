@@ -267,6 +267,28 @@ func (s *BaseStream) StartSubtitleStream(stream Stream, playbackCtx context.Cont
 	s.StartSubtitleStreamP(stream, playbackCtx, newReader, offset, 1024*1024)
 }
 
+// subtitleOffsetAt returns the byte offset to read an MKV file's subtitles from to cover the given time.
+// It uses the file's index, or estimates the position if the file has none.
+func subtitleOffsetAt(metadata *mkvparser.Metadata, seconds float64, size int64) int64 {
+	if metadata == nil || seconds <= 0 {
+		return 0
+	}
+	if len(metadata.Cues) > 0 {
+		target := uint64(seconds * float64(time.Second))
+		var time, offset uint64
+		for _, cue := range metadata.Cues {
+			if cue.Time <= target && cue.Time >= time {
+				time, offset = cue.Time, cue.Position
+			}
+		}
+		return int64(offset)
+	}
+	if metadata.Duration <= 0 || seconds >= metadata.Duration {
+		return 0
+	}
+	return int64(seconds / metadata.Duration * float64(size))
+}
+
 // OnSubtitleFileUploaded adds a subtitle track, converts it to ASS if needed.
 func (s *BaseStream) OnSubtitleFileUploaded(filename string, content string) {
 	parser, ok := s.playbackInfo.MkvMetadataParser.Get()

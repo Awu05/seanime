@@ -215,7 +215,7 @@ func (r *Repository) TranscoderIsInitialized() bool {
 	return r.IsInitialized() && r.transcoder.IsPresent()
 }
 
-func (r *Repository) RequestTranscodeStream(filepath string, clientId string) (ret *MediaContainer, err error) {
+func (r *Repository) RequestTranscodeStream(filepath string, clientId string, reencodeVideo bool) (ret *MediaContainer, err error) {
 	r.logger.Debug().Str("filepath", util.RedactURLSecrets(filepath)).Str("clientId", clientId).Msg("mediastream: Transcode stream requested")
 
 	if !r.IsInitialized() {
@@ -233,9 +233,23 @@ func (r *Repository) RequestTranscodeStream(filepath string, clientId string) (r
 	}
 	r.initMu.Unlock()
 
-	ret, err = r.playbackManager.RequestPlayback(filepath, StreamTypeTranscode, clientId)
+	ret, err = r.playbackManager.RequestPlayback(filepath, StreamTypeTranscode, clientId, reencodeVideo)
 
 	return
+}
+
+// UndecodableCodec names the first thing in the file a client can't play. See videofile.MediaInfo.UndecodableCodec.
+func (r *Repository) UndecodableCodec(filepath string, unsupportedCodecs []string) (name string, isVideo bool, err error) {
+	if !r.IsInitialized() {
+		return "", false, errors.New("module not initialized")
+	}
+
+	mediaInfo, err := r.mediaInfoExtractor.GetInfo(r.settings.MustGet().FfprobePath, filepath)
+	if err != nil {
+		return "", false, err
+	}
+	name, isVideo = mediaInfo.UndecodableCodec(unsupportedCodecs)
+	return name, isVideo, nil
 }
 
 func (r *Repository) RequestPreloadTranscodeStream(filepath string) (err error) {
@@ -265,14 +279,16 @@ func (r *Repository) PreloadFirstSegments(filepath string, clientId string) {
 	tc := r.transcoder.MustGet()
 
 	// Trigger first video segment (original quality)
-	go func() {
-		_, err := tc.GetVideoSegment(filepath, mc.Hash, mc.MediaInfo, transcoder.Original, 0, clientId)
-		if err != nil {
-			r.logger.Warn().Err(err).Msg("mediastream: Failed to preload first video segment")
-		} else {
-			r.logger.Debug().Msg("mediastream: First video segment preloaded")
-		}
-	}()
+	if !mc.ReencodeVideo {
+		go func() {
+			_, err := tc.GetVideoSegment(filepath, mc.Hash, mc.MediaInfo, transcoder.Original, 0, clientId)
+			if err != nil {
+				r.logger.Warn().Err(err).Msg("mediastream: Failed to preload first video segment")
+			} else {
+				r.logger.Debug().Msg("mediastream: First video segment preloaded")
+			}
+		}()
+	}
 
 	// Trigger first audio segment (first audio track)
 	if len(mc.MediaInfo.Audios) > 0 {
@@ -298,7 +314,7 @@ func (r *Repository) RequestDirectPlay(filepath string, clientId string) (ret *M
 		return nil, errors.New("module not initialized")
 	}
 
-	ret, err = r.playbackManager.RequestPlayback(filepath, StreamTypeDirect, clientId)
+	ret, err = r.playbackManager.RequestPlayback(filepath, StreamTypeDirect, clientId, false)
 
 	return
 }

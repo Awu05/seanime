@@ -35,6 +35,7 @@ export type ClientSubtitleFileUploadedEventPayload = {
 }
 
 export type VideoCoreErrorEventPayload = {
+    id: string
     error: string
 }
 
@@ -322,10 +323,10 @@ export function useVideoCoreSetupEvents(id: string,
         }
     }, [isActivePlayer, state, videoElement])
 
-    function dispatchTerminatedEvent() {
+    function dispatchTerminatedEvent(playbackId = state.playbackInfo?.id || "") {
         log.trace("Video terminated")
         sendEvent("video-terminated", {
-            id: state.playbackInfo?.id || "",
+            id: playbackId,
             clientId: clientId,
             playerType: id === "native-player" ? "native" : "web",
             playbackType: state.playbackInfo?.playbackType || "",
@@ -361,6 +362,7 @@ export function useVideoCoreSetupEvents(id: string,
         }
         log.info("Video completed")
         sendEvent("video-completed", {
+            id: state.playbackInfo?.id || "",
             currentTime: videoElement.currentTime,
             duration: videoElement.duration,
             paused: videoElement.paused,
@@ -410,7 +412,7 @@ export function useVideoCoreSetupEvents(id: string,
 
         log.error("Media error", fullErrorMessage)
 
-        sendEvent<VideoCoreErrorEventPayload>("video-error", { error: fullErrorMessage })
+        sendEvent<VideoCoreErrorEventPayload>("video-error", { id: state.playbackInfo?.id ?? "", error: fullErrorMessage })
     }
 
 

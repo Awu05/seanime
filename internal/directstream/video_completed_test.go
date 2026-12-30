@@ -2,6 +2,7 @@ package directstream
 
 import (
 	"errors"
+	"seanime/internal/api/anilist"
 	"seanime/internal/library/anime"
 	"seanime/internal/platforms/platform"
 	"seanime/internal/testmocks"
@@ -25,6 +26,7 @@ func TestHandleVideoCompletedRefreshesAnimeCollectionOnSuccess(t *testing.T) {
 		Logger:                     util.NewLogger(),
 		platformRef:                util.NewRef[platform.Platform](fakePlatform),
 		refreshAnimeCollectionFunc: func() { refreshCalls++ },
+		autoUpdateProgressFunc:     func() bool { return true },
 	}
 
 	media := testmocks.NewBaseAnimeBuilder(1, "Test Anime").WithEpisodes(12).Build()
@@ -58,6 +60,7 @@ func TestHandleVideoCompletedDoesNotRefreshOnFailure(t *testing.T) {
 		Logger:                     util.NewLogger(),
 		platformRef:                util.NewRef[platform.Platform](fakePlatform),
 		refreshAnimeCollectionFunc: func() { refreshCalls++ },
+		autoUpdateProgressFunc:     func() bool { return true },
 	}
 
 	media := testmocks.NewBaseAnimeBuilder(1, "Test Anime").WithEpisodes(12).Build()
@@ -84,6 +87,7 @@ func TestHandleVideoCompletedOnlyUpdatesOnce(t *testing.T) {
 		Logger:                     util.NewLogger(),
 		platformRef:                util.NewRef[platform.Platform](fakePlatform),
 		refreshAnimeCollectionFunc: func() {},
+		autoUpdateProgressFunc:     func() bool { return true },
 	}
 
 	media := testmocks.NewBaseAnimeBuilder(1, "Test Anime").WithEpisodes(12).Build()
@@ -99,4 +103,59 @@ func TestHandleVideoCompletedOnlyUpdatesOnce(t *testing.T) {
 	m.handleVideoCompleted(cs)
 
 	require.Len(t, fakePlatform.UpdateEntryProgressCalls(), 1)
+}
+
+func TestHandleVideoCompletedKeepsProgress(t *testing.T) {
+	watched := func(progress int) *anilist.AnimeCollection {
+		return &anilist.AnimeCollection{MediaListCollection: &anilist.AnimeCollection_MediaListCollection{
+			Lists: []*anilist.AnimeCollection_MediaListCollection_Lists{{
+				Entries: []*anilist.AnimeListEntry{{
+					Progress: &progress,
+					Media:    testmocks.NewBaseAnimeBuilder(1, "Test Anime").WithEpisodes(12).Build(),
+				}},
+			}},
+		}}
+	}
+
+	for _, tt := range []struct {
+		name          string
+		collection    *anilist.AnimeCollection
+		collectionErr error
+		episode       int
+		disabled      bool
+		wantUpdate    bool
+	}{
+		{name: "next episode", collection: watched(4), episode: 5, wantUpdate: true},
+		{name: "same episode again", collection: watched(5), episode: 5},
+		{name: "earlier episode of a completed show", collection: watched(12), episode: 1},
+		{name: "special", collection: watched(5), episode: 0},
+		{name: "special of a show that isn't in the list", collection: &anilist.AnimeCollection{}, episode: 0},
+		{name: "auto update turned off", collection: watched(4), episode: 5, disabled: true},
+		{name: "unknown progress", collectionErr: errors.New("anilist unreachable"), episode: 5},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			builder := testmocks.NewFakePlatformBuilder().WithAnimeCollection(tt.collection)
+			if tt.collectionErr != nil {
+				builder = builder.WithAnimeCollectionError(tt.collectionErr)
+			}
+			fakePlatform := builder.Build()
+			m := &Manager{
+				Logger:                 util.NewLogger(),
+				platformRef:            util.NewRef[platform.Platform](fakePlatform),
+				autoUpdateProgressFunc: func() bool { return !tt.disabled },
+			}
+
+			m.handleVideoCompleted(&BaseStream{
+				media:   testmocks.NewBaseAnimeBuilder(1, "Test Anime").WithEpisodes(12).Build(),
+				episode: &anime.Episode{ProgressNumber: tt.episode},
+				manager: m,
+			})
+
+			if tt.wantUpdate {
+				require.Len(t, fakePlatform.UpdateEntryProgressCalls(), 1)
+			} else {
+				require.Empty(t, fakePlatform.UpdateEntryProgressCalls())
+			}
+		})
+	}
 }

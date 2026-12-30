@@ -19,6 +19,12 @@ type OverridableSettings struct {
 	EnableManga              *bool   `json:"enableManga,omitempty"`
 }
 
+// autoUpdateProgress returns whether completed episodes update the profile's progress.
+func (a *App) autoUpdateProgress(profileID string) bool {
+	settings := a.GetMergedSettingsForProfile(profileID)
+	return settings != nil && settings.GetLibrary().AutoUpdateProgress
+}
+
 func (a *App) GetMergedSettingsForProfile(profileID string) *models.Settings {
 	settings := a.Settings
 	if settings == nil || profileID == "" {

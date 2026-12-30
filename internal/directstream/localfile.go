@@ -13,6 +13,7 @@ import (
 	"seanime/internal/nativeplayer"
 	"seanime/internal/util"
 	"seanime/internal/util/result"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,8 +29,30 @@ var _ Stream = (*LocalFileStream)(nil)
 // LocalFileStream is a stream that is a local file.
 type LocalFileStream struct {
 	BaseStream
-	localFile *anime.LocalFile
+	localFile     *anime.LocalFile
+	clientSupport *ClientMediaSupport // nil if the client didn't report it
+	transcodeMode TranscodeMode
 }
+
+// ClientMediaSupport is what the player's browser reported it can play.
+type ClientMediaSupport struct {
+	// UnsupportedCodecs are the containers, video and audio codecs the browser can't play,
+	// named as in videofile.MediaInfo.UndecodableCodec.
+	UnsupportedCodecs []string
+	CanPlayHls        bool
+	// FailedToPlay is set when the client already tried to play the file directly and couldn't decode it,
+	// whatever it reported as unsupported.
+	FailedToPlay bool
+}
+
+// TranscodeMode is when a local file is sent through the HLS transcoder.
+type TranscodeMode int
+
+const (
+	TranscodeNever    TranscodeMode = iota
+	TranscodeAsNeeded               // Only when the client can't play the file
+	TranscodeAlways
+)
 
 func (s *LocalFileStream) newReader() (io.ReadSeekCloser, error) {
 	r, err := os.OpenFile(s.localFile.Path, os.O_RDONLY, 0)
@@ -48,7 +71,11 @@ func (s *LocalFileStream) LoadContentType() string {
 	s.contentTypeOnce.Do(func() {
 		// No need to pass a reader because we are not going to read the file
 		// Get the mime type from the file extension
-		s.contentType = ContentTypeFromPath(s.localFile.Path)
+		s.contentType = ContentTypeFromPath(strings.ToLower(s.localFile.Path))
+		if s.contentType == "" {
+			// Not a format browsers know (e.g. .wmv, .ts), but the transcoder may still convert it
+			s.contentType = "application/octet-stream"
+		}
 	})
 
 	return s.contentType
@@ -122,26 +149,78 @@ func (s *LocalFileStream) LoadPlaybackInfo() (ret *nativeplayer.PlaybackInfo, er
 			parser, ok := s.manager.parserCache.Get(parserKey)
 			if !ok {
 				parser = mkvparser.NewMetadataParser(fr, s.logger)
-				s.manager.parserCache.SetT(parserKey, parser, 2*time.Hour)
 			}
 
 			parseCtx, cancel := context.WithTimeout(context.Background(), mkvparser.DefaultParseTimeout)
 			defer cancel()
 			metadata := parser.GetMetadata(parseCtx)
-			if metadata.Error != nil {
-				s.logger.Error().Err(metadata.Error).Msg("directstream(torrent): Failed to get metadata")
-				s.playbackInfoErr = fmt.Errorf("failed to get metadata: %w", metadata.Error)
-				return
+			// The parser reports no error for some unreadable files, but every video has a track
+			if metadata.Error != nil || len(metadata.Tracks) == 0 {
+				// The player or the transcoder may still read the file, only without its embedded subtitles
+				s.logger.Error().Err(metadata.Error).Msg("directstream(file): Failed to get metadata, playing without it")
+				s.warnClient("This file's built-in subtitles couldn't be read. Play it again to retry.")
+			} else {
+				// A failed parser keeps its error, so only cache a working one
+				s.manager.parserCache.SetT(parserKey, parser, 2*time.Hour)
+				playbackInfo.MkvMetadata = metadata
+				playbackInfo.MkvMetadataParser = mo.Some(parser)
 			}
-
-			playbackInfo.MkvMetadata = metadata
-			playbackInfo.MkvMetadataParser = mo.Some(parser)
 		}
+
+		s.transcodeIfNeeded(&playbackInfo)
 
 		s.playbackInfo = &playbackInfo
 	})
 
 	return s.playbackInfo, s.playbackInfoErr
+}
+
+// transcodeIfNeeded sends the file through the HLS transcoder when the client can't play it, or when
+// the user wants every file transcoded. Otherwise, or if it can't be converted, the file plays directly.
+func (s *LocalFileStream) transcodeIfNeeded(playbackInfo *nativeplayer.PlaybackInfo) {
+	if s.clientSupport == nil || s.manager.transcodeRequester == nil {
+		return
+	}
+
+	codec, reencodeVideo, err := s.manager.transcodeRequester.UndecodableCodec(s.localFile.Path, s.clientSupport.UnsupportedCodecs)
+	if err != nil {
+		s.logger.Warn().Err(err).Msg("directstream(file): Failed to check if the client can play the file")
+	}
+
+	if s.transcodeMode == TranscodeNever {
+		if codec != "" {
+			s.warnClient(fmt.Sprintf("This browser can't play this file's format (%s) properly, and transcoding is off. Turn off \"Direct play only\" in the media streaming settings to convert it.", codec))
+		}
+		return
+	}
+	if s.clientSupport.FailedToPlay {
+		reencodeVideo = true
+	} else if s.transcodeMode == TranscodeAsNeeded && codec == "" {
+		return
+	}
+
+	if !s.clientSupport.CanPlayHls {
+		s.warnClient("This browser can't play converted video, so the file may not play properly.")
+		return
+	}
+
+	s.logger.Info().Str("codec", codec).Bool("reencodeVideo", reencodeVideo).Msg("directstream(file): Using HLS transcode")
+	if err := s.startTranscode(playbackInfo, s.localFile.Path, reencodeVideo); err != nil {
+		s.logger.Warn().Err(err).Msg("directstream(file): Failed to request transcode, playing the file directly")
+		s.warnClient("This file couldn't be converted, so it may not play properly. Check the media streaming settings.")
+	}
+}
+
+// Terminate overrides BaseStream.Terminate to also stop the transcode.
+func (s *LocalFileStream) Terminate() {
+	s.BaseStream.Terminate()
+	s.stopTranscode()
+}
+
+// StreamError overrides BaseStream.StreamError, whose Terminate is the base one, to also stop the transcode.
+func (s *LocalFileStream) StreamError(err error) {
+	s.BaseStream.StreamError(err)
+	s.stopTranscode()
 }
 
 func (s *LocalFileStream) GetAttachmentByName(filename string) (*mkvparser.AttachmentInfo, bool) {
@@ -278,6 +357,10 @@ type PlayLocalFileOptions struct {
 	ClientId   string
 	Path       string
 	LocalFiles []*anime.LocalFile
+	// ClientSupport is what the client reported it can play, nil if it didn't report it.
+	// The file always plays directly without it.
+	ClientSupport *ClientMediaSupport
+	TranscodeMode TranscodeMode
 }
 
 // PlayLocalFile is used by a module to load a new torrent stream.
@@ -365,7 +448,9 @@ func (m *Manager) PlayLocalFile(ctx context.Context, opts PlayLocalFileOptions) 
 	}
 
 	stream := &LocalFileStream{
-		localFile: lf,
+		localFile:     lf,
+		clientSupport: opts.ClientSupport,
+		transcodeMode: opts.TranscodeMode,
 		BaseStream: BaseStream{
 			manager:               m,
 			logger:                m.Logger,

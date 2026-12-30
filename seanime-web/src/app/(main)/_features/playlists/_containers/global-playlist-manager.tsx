@@ -19,7 +19,8 @@ import {
 import { useHandleStartTorrentStream } from "@/app/(main)/entry/_containers/torrent-stream/_lib/handle-torrent-stream"
 import { __torrentStream_autoSelectFileAtom } from "@/app/(main)/entry/_containers/torrent-stream/torrent-stream-page"
 import { useHandlePlayMedia } from "@/app/(main)/entry/_lib/handle-play-media"
-import { useMediastreamActiveOnDevice } from "@/app/(main)/mediastream/_lib/mediastream.atoms"
+import { getLocalFilePlaybackMethod } from "@/app/(main)/entry/_lib/local-file-playback"
+import { usePlayLocalFileInBrowser } from "@/app/(main)/entry/_lib/play-local-file-in-browser"
 import { clientIdAtom, websocketConnectedAtom } from "@/app/websocket-provider"
 import { imageShimmer } from "@/components/shared/image-helpers"
 import { SeaImage } from "@/components/shared/sea-image"
@@ -63,7 +64,7 @@ export function usePlaylistManager() {
     const [playEpisodeRequestPending, setPlayEpisodeRequestPending] = useAtom(pm_playEpisodeRequestPending)
 
     const { downloadedMediaPlayback, torrentStreamingPlayback, electronPlaybackMethod } = useCurrentDevicePlaybackSettings()
-    const { activeOnDevice } = useMediastreamActiveOnDevice()
+    const { canStreamInBrowser } = usePlayLocalFileInBrowser()
 
     function startPlaylist(playlist: Anime_Playlist) {
         toast.info("Starting playlist...")
@@ -74,9 +75,12 @@ export function usePlaylistManager() {
                 payload: {
                     clientId: clientId,
                     dbId: playlist.dbId,
-                    localFilePlaybackMethod: __isElectronDesktop__ && electronPlaybackMethod !== "default"
-                        ? electronPlaybackMethod
-                        : activeOnDevice ? "transcode" : downloadedMediaPlayback,
+                    localFilePlaybackMethod: getLocalFilePlaybackMethod({
+                        isElectron: __isElectronDesktop__,
+                        electronPlaybackMethod,
+                        downloadedMediaPlayback,
+                        canStreamInBrowser,
+                    }),
                     streamPlaybackMethod: __isElectronDesktop__ && electronPlaybackMethod !== "default"
                         ? electronPlaybackMethod
                         : torrentStreamingPlayback,

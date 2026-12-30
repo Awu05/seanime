@@ -62,6 +62,7 @@ import { useCloseRequest } from "@/app/(main)/_features/video-core/video-core-cl
 import { useVideoCoreSetupEvents } from "@/app/(main)/_features/video-core/video-core-events"
 import { vc_fullscreenManager, VideoCoreFullscreenManager } from "@/app/(main)/_features/video-core/video-core-fullscreen"
 import {
+    isHLSSrc,
     useVideoCoreHls,
     vc_hlsAudioTracks,
     vc_hlsCurrentAudioTrack,
@@ -325,6 +326,7 @@ interface PlayerContentProps {
     handleCanPlay: (e: React.SyntheticEvent<HTMLVideoElement>) => void
     handleStalled: (e: React.SyntheticEvent<HTMLVideoElement>) => void
     onTerminateStream: () => void
+    onOpenMediastreamPage: (() => void) | undefined
     onVideoSourceChange: ((source: VideoCore_VideoSource) => void) | undefined
     onHlsQualityChange: ((quality: string) => void) | undefined
     onSubtitlePreferenceChange: ((selection: VideoCoreSubtitleSelection) => void) | undefined
@@ -358,6 +360,7 @@ const PlayerContent = React.memo<PlayerContentProps>(({
     handleCanPlay,
     handleStalled,
     onTerminateStream,
+    onOpenMediastreamPage,
     onVideoSourceChange,
     onHlsQualityChange,
     onSubtitlePreferenceChange,
@@ -392,6 +395,7 @@ const PlayerContent = React.memo<PlayerContentProps>(({
                 playbackError={state.playbackError}
                 isMiniPlayer={isMiniPlayer}
                 onClose={onTerminateStream}
+                onOpenMediastreamPage={onOpenMediastreamPage}
                 showClearTorrentCacheAction={state.lastPlaybackType === "torrent"}
                 onClearTorrentCache={() => {
                     dropTorrent(undefined, { onSuccess: () => onTerminateStream() })
@@ -643,7 +647,8 @@ export interface VideoCoreProps {
     onFullscreenChange?: (fullscreen: boolean) => void
     onSeeking?: () => void
     onSeeked?: (time: number) => void
-    onError?: (error: string) => void
+    // Returns true when it recovers from the error, which is then not reported to the server
+    onError?: (error: string) => boolean | void
     onStalled?: (reason: string) => void
     onPlaybackRateChange?: () => void
     // onFileUploaded: (data: { name: string, content: string }) => void
@@ -654,6 +659,8 @@ export interface VideoCoreProps {
     inlineClassName?: string
     onHlsMediaDetached?: () => void
     onHlsFatalError?: (error: ErrorData) => void
+    // Offered on the error screen
+    onOpenMediastreamPage?: () => void
     onSubtitlePreferenceChange?: (selection: VideoCoreSubtitleSelection) => void
     onChangePlaybackType?: (type: VideoCore_VideoPlaybackInfo["streamType"]) => void
     inline?: boolean
@@ -687,6 +694,7 @@ export function VideoCore(props: VideoCoreProps) {
         onHlsQualityChange,
         onHlsMediaDetached,
         onHlsFatalError,
+        onOpenMediastreamPage,
         onSubtitlePreferenceChange,
         onPlayEpisode,
         onChangePlaybackType,
@@ -1032,8 +1040,9 @@ export function VideoCore(props: VideoCoreProps) {
             log.info("Cleaning up")
             // Only once per stream. This effect re-runs while the next stream is loading (watch
             // history flags change), and a repeated "terminated" would make the server stop the
-            // new stream it is preparing.
-            if (lifecyclePlaybackIdRef.current) dispatchTerminatedEvent()
+            // new stream it is preparing. The ID tells the server which stream ended, since the next
+            // one may already be registered.
+            if (lifecyclePlaybackIdRef.current) dispatchTerminatedEvent(lifecyclePlaybackIdRef.current)
             lifecyclePlaybackIdRef.current = null
             cancelDiscordActivity()
             hasSoughtRef.current = false
@@ -1117,7 +1126,7 @@ export function VideoCore(props: VideoCoreProps) {
 
     // A browser that can't play MKV just sits on the file, so say why up front.
     React.useEffect(() => {
-        const message = matroskaPlaybackError(state.playbackInfo?.streamPath, browserCannotPlayMatroska())
+        const message = matroskaPlaybackError(state.playbackInfo?.streamPath, browserCannotPlayMatroska(), isHLSSrc(streamUrl ?? ""))
         if (message) onError?.(message)
     }, [state.playbackInfo?.id])
 
@@ -1360,7 +1369,13 @@ export function VideoCore(props: VideoCoreProps) {
                 log.info("Initializing preview manager")
                 setPreviewManager(p => {
                     if (p) p.cleanup()
-                    return new VideoCorePreviewManager(videoRef.current!, streamUrl!, streamType, state.playbackInfo?.playbackType !== "onlinestream")
+                    return new VideoCorePreviewManager(
+                        videoRef.current!,
+                        streamUrl!,
+                        streamType,
+                        state.playbackInfo?.playbackType !== "onlinestream",
+                        props.id === "native-player" && isHLSSrc(streamUrl!),
+                    )
                 })
             }
         })
@@ -1407,7 +1422,7 @@ export function VideoCore(props: VideoCoreProps) {
         checkVideoCompleted("seeked")
     }
 
-    const { playEpisode, isGlobalPlaylistActive, hasPreviousEpisode, hasNextEpisode } = useVideoCorePlaylist(onTerminateStream)
+    const { playEpisode, hasPreviousEpisode, hasNextEpisode } = useVideoCorePlaylist(onTerminateStream)
     const playEpisodeRef = React.useRef(playEpisode)
     playEpisodeRef.current = playEpisode
     const handleEnded = (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -1416,10 +1431,6 @@ export function VideoCore(props: VideoCoreProps) {
         subtitleManager?.pgsRenderer?.stop()
         onEnded?.()
         if (autoNext && !isWatchPartyParticipant) {
-            if (props.id === "native-player" && isGlobalPlaylistActive) {
-                log.info("Skipping frontend auto next for native global playlist")
-                return
-            }
             // videoRef?.current?.pause()
             playEpisode("next")
         }
@@ -1538,7 +1549,7 @@ export function VideoCore(props: VideoCoreProps) {
         }
 
         const error = `Video playback error occurred. (Code: ${(e.currentTarget.error && e.currentTarget.error.code) || "unknown"})`
-        onError?.(error)
+        if (onError?.(error)) return
         dispatchVideoErrorEvent(error)
     }
 
@@ -1879,6 +1890,7 @@ export function VideoCore(props: VideoCoreProps) {
                         handleCanPlay={handleCanPlay}
                         handleStalled={handleStalled}
                         onTerminateStream={onTerminateStream}
+                        onOpenMediastreamPage={onOpenMediastreamPage}
                         onVideoSourceChange={onVideoSourceChange}
                         onHlsQualityChange={onHlsQualityChange}
                         onSubtitlePreferenceChange={onSubtitlePreferenceChange}
@@ -1987,6 +1999,7 @@ export function VideoCore(props: VideoCoreProps) {
                         handleCanPlay={handleCanPlay}
                         handleStalled={handleStalled}
                         onTerminateStream={onTerminateStream}
+                        onOpenMediastreamPage={onOpenMediastreamPage}
                         onVideoSourceChange={onVideoSourceChange}
                         onHlsQualityChange={onHlsQualityChange}
                         onSubtitlePreferenceChange={onSubtitlePreferenceChange}

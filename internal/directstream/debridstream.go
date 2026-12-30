@@ -199,7 +199,7 @@ func (s *DebridStream) LoadPlaybackInfo() (ret *nativeplayer.PlaybackInfo, err e
 						reason = "unsupported audio codec"
 					}
 					s.logger.Info().Str("reason", reason).Msg("directstream(debrid): Using HLS transcode")
-					if tErr := s.manager.transcodeRequester.RequestTranscodeStream(s.streamUrl, s.clientId); tErr != nil {
+					if tErr := s.manager.transcodeRequester.RequestTranscodeStream(s.streamUrl, s.clientId, false); tErr != nil {
 						s.logger.Warn().Err(tErr).Msg("directstream(debrid): Failed to request transcode, falling back to direct stream")
 					} else {
 						// Preload the first segments so they're ready when the player starts

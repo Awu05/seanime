@@ -766,6 +766,19 @@ export type DirectorySelector_Variables = {
 export type DirectstreamPlayLocalFile_Variables = {
     path: string
     clientId: string
+    /**
+     *  UnsupportedCodecs lists the containers and codecs (e.g. "MKV", "HEVC", "AC3") the client's browser can't play.
+     */
+    unsupportedCodecs?: Array<string>
+    /**
+     *  CanPlayHls is whether the client's browser can play HLS. The file is only converted for
+     *  clients that report this.
+     */
+    canPlayHls?: boolean
+    /**
+     *  FailedToPlay is set to play the file again, converted, after the client couldn't decode it.
+     */
+    failedToPlay?: boolean
 }
 
 /**

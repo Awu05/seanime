@@ -13,3 +13,31 @@ export function shouldApplyNativePlayerEvent(eventType: NativePlayerLifecycleEve
     if (eventType === "open-and-await") return true
     return !terminated
 }
+
+/**
+ * Tracks a request to play the current file again, so that closing the player before the server
+ * answers also closes the stream it opens. The server sends "open-and-await" while that stream
+ * loads, then "watch", "error" or "abort-open".
+ */
+export function createReplayGuard() {
+    let state: "none" | "requested" | "closed" = "none"
+    return {
+        request() {
+            state = "requested"
+        },
+        requestFailed() {
+            state = "none"
+        },
+        playerClosed() {
+            if (state === "requested") state = "closed"
+        },
+        // Returns what to do with an event: "stop" ignores it and stops the stream it's about.
+        onEvent(eventType: NativePlayerLifecycleEventType | "error"): "apply" | "ignore" | "stop" {
+            const closed = state === "closed"
+            if (closed && eventType === "open-and-await") return "ignore"
+            state = "none"
+            if (!closed) return "apply"
+            return eventType === "watch" ? "stop" : "ignore"
+        },
+    }
+}

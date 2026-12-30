@@ -1,7 +1,16 @@
 import { API_ENDPOINTS } from "@/api/generated/endpoints"
 import { useTorrentstreamPlaybackFailed } from "@/api/hooks/torrentstream.hooks"
+import {
+    type ConversionRetry,
+    getConversionRetry,
+    getMediastreamPageFile,
+    keepConversionRetry,
+    type MediastreamPageFile,
+} from "@/app/(main)/entry/_lib/local-file-playback"
+import { usePlayLocalFileInBrowser } from "@/app/(main)/entry/_lib/play-local-file-in-browser"
 import { learnUnsupportedVideoCodecs } from "@/app/(main)/_features/video-core/_lib/codec-utils"
 import {
+    Anime_LocalFile,
     MKVParser_SubtitleEvent,
     NativePlayer_PlaybackInfo,
     NativePlayer_ServerEvent,
@@ -12,8 +21,10 @@ import { VideoCore } from "@/app/(main)/_features/video-core/video-core"
 import { vc_miniPlayer } from "@/app/(main)/_features/video-core/video-core-atoms"
 import { vc_videoElement } from "@/app/(main)/_features/video-core/video-core-atoms"
 import { VideoCoreLifecycleState } from "@/app/(main)/_features/video-core/video-core.atoms"
+import { useMediastreamCurrentFile } from "@/app/(main)/mediastream/_lib/mediastream.atoms"
 import { clientIdAtom } from "@/app/websocket-provider"
 import { logger } from "@/lib/helpers/debug"
+import { useRouter } from "@/lib/navigation"
 import { WSEvents } from "@/lib/server/ws-events"
 import { useQueryClient } from "@tanstack/react-query"
 import { useAtom, useAtomValue } from "jotai"
@@ -22,7 +33,7 @@ import { toast } from "sonner"
 import { useWebsocketMessageListener, useWebsocketSender } from "../../_hooks/handle-websockets"
 import { useSkipData } from "../video-core/_lib/aniskip"
 import { formatHlsFatalErrorMessage, isHlsCodecError } from "./native-player-error"
-import { shouldApplyNativePlayerEvent } from "./native-player-lifecycle"
+import { createReplayGuard, shouldApplyNativePlayerEvent } from "./native-player-lifecycle"
 import { getSubtitleEvents, isSubtitleBatchCurrent } from "./native-player-subtitles"
 import { nativePlayer_stateAtom } from "./native-player.atoms"
 
@@ -42,6 +53,11 @@ export function NativePlayer() {
     const subtitleManager = useAtomValue(vc_subtitleManager)
     const _preserveMiniPlayerRef = React.useRef(false)
     const { mutate: reportTorrentPlaybackFailure } = useTorrentstreamPlaybackFailed()
+    const { canStreamInBrowser, canConvert, playLocalFileInBrowser } = usePlayLocalFileInBrowser()
+    const conversionRetryRef = React.useRef<ConversionRetry | null>(null)
+    const replayGuardRef = React.useRef(createReplayGuard())
+    const { setFilePath: setMediastreamFilePath } = useMediastreamCurrentFile()
+    const router = useRouter()
 
     // AniSkip
     const { data: aniSkipData } = useSkipData(state?.playbackInfo?.media?.idMal, state?.playbackInfo?.episode?.progressNumber ?? -1)
@@ -171,6 +187,17 @@ export function NativePlayer() {
     useWebsocketMessageListener({
         type: WSEvents.NATIVE_PLAYER,
         onMessage: ({ type, payload }: { type: NativePlayer_ServerEvent, payload: unknown }) => {
+            if (type === "open-and-await" || type === "watch" || type === "error" || type === "abort-open") {
+                const action = replayGuardRef.current.onEvent(type)
+                if (action === "stop") {
+                    const { id, streamType } = payload as NativePlayer_PlaybackInfo
+                    sendTerminated(id, streamType)
+                }
+                if (action !== "apply") {
+                    log.info("Ignoring event of a stream that was closed before it opened", type)
+                    return
+                }
+            }
             switch (type) {
                 // 1. Open and await
                 // The server is loading the stream
@@ -186,6 +213,7 @@ export function NativePlayer() {
                         draft.loadingState = payload as string
                         draft.playbackInfo = null
                         draft.playbackError = null
+                        draft.failedLocalFile = null
                         return
                     })
                     if (!_preserveMiniPlayerRef.current) {
@@ -233,10 +261,12 @@ export function NativePlayer() {
                     log.info("Watch event received", { payload })
                     const playbackInfo = payload as NativePlayer_PlaybackInfo
                     resetSubtitleState(playbackInfo.id)
+                    conversionRetryRef.current = keepConversionRetry(playbackInfo, conversionRetryRef.current)
                     setState(draft => {
                         draft.playbackInfo = playbackInfo
                         draft.loadingState = null
                         draft.playbackError = null
+                        draft.failedLocalFile = null
                         return
                     })
                     if (!_preserveMiniPlayerRef.current) {
@@ -290,6 +320,7 @@ export function NativePlayer() {
                     toast.error("An error occurred while playing the stream. " + ((payload as { error: string }).error))
                     setState(draft => {
                         draft.playbackError = (payload as { error: string }).error
+                        draft.failedLocalFile = (payload as { localFile?: Anime_LocalFile }).localFile ?? null
                         // A mid-load error (e.g. a metadata-parsing timeout) previously left
                         // loadingState set to whatever "open-and-await" text was showing
                         // ("Loading metadata...", etc). Since the loading overlay renders
@@ -312,7 +343,8 @@ export function NativePlayer() {
     // had nowhere to go: nothing set state.playbackError except the backend's websocket "error"
     // event, so an unrecoverable client-side failure left the player frozen on a buffering
     // spinner forever with no indication anything was wrong.
-    function handleFatalPlaybackError(reason: string, isHlsDecodeFailure = false) {
+    // Returns true when the file is played again, converted by the server.
+    function handleFatalPlaybackError(reason: string, isHlsDecodeFailure = false): boolean {
         log.error("Fatal playback error", reason)
 
         // The browser couldn't decode this torrent release: let the server remember its codecs for
@@ -332,10 +364,29 @@ export function NativePlayer() {
                 },
                 onError: () => showFatalPlaybackError(reason),
             })
-            return
+            return false
+        }
+
+        const lastRetry = conversionRetryRef.current
+        const retry = isDecodeFailure ? getConversionRetry(state.playbackInfo, lastRetry, canConvert) : null
+        if (retry) {
+            conversionRetryRef.current = retry
+            if (retry.playbackId !== lastRetry?.playbackId) {
+                toast.info("This browser can't play this file, converting it...")
+                replayGuardRef.current.request()
+                playLocalFileInBrowser(retry.path, {
+                    failedToPlay: true,
+                    onError: () => {
+                        replayGuardRef.current.requestFailed()
+                        if (!terminatedRef.current) showFatalPlaybackError(reason)
+                    },
+                })
+            }
+            return true
         }
 
         showFatalPlaybackError(reason)
+        return false
     }
 
     function showFatalPlaybackError(reason: string) {
@@ -360,6 +411,8 @@ export function NativePlayer() {
         // Guards against a "watch"/"abort-open" event already in flight from resurrecting this
         // stream after the user closed it. Re-armed by the next legitimate "open-and-await".
         terminatedRef.current = true
+        conversionRetryRef.current = null
+        replayGuardRef.current.playerClosed()
 
         lastPlaybackTypeRef.current = null
         resetSubtitleState("")
@@ -376,6 +429,7 @@ export function NativePlayer() {
         setState(draft => {
             draft.playbackInfo = null
             draft.playbackError = null
+            draft.failedLocalFile = null
             draft.loadingState = "Ending stream..."
             return
         })
@@ -389,6 +443,10 @@ export function NativePlayer() {
             })
         }, 700)
 
+        sendTerminated(playbackId, playbackType)
+    }
+
+    function sendTerminated(playbackId: string, playbackType: string) {
         sendMessage({
             type: WSEvents.VIDEOCORE,
             payload: {
@@ -401,6 +459,16 @@ export function NativePlayer() {
                     playbackType: playbackType,
                 },
             },
+        })
+    }
+
+    const mediastreamPageFile = canStreamInBrowser ? getMediastreamPageFile(state) : null
+
+    function openMediastreamPage(file: MediastreamPageFile) {
+        handleTerminateStream()
+        setMediastreamFilePath(file.path)
+        React.startTransition(() => {
+            router.push(`/mediastream?id=${file.mediaId}`)
         })
     }
 
@@ -434,6 +502,7 @@ export function NativePlayer() {
                 onTerminateStream={handleTerminateStream}
                 onError={reason => handleFatalPlaybackError(reason)}
                 onStalled={handlePlaybackStalled}
+                onOpenMediastreamPage={mediastreamPageFile ? () => openMediastreamPage(mediastreamPageFile) : undefined}
                 onHlsFatalError={err => handleFatalPlaybackError(formatHlsFatalErrorMessage(err), isHlsCodecError(err))}
             />
         </>

@@ -33,8 +33,9 @@ export function VideoCoreAudioMenu() {
     const hlsCurrentAudioTrack = useAtomValue(vc_hlsCurrentAudioTrack)
 
     // Determine which audio tracks to use
-    const audioTracks = mkvAudioTracks || (hlsAudioTracks.length > 0 ? hlsAudioTracks : null)
-    const isHls = !mkvAudioTracks && hlsAudioTracks.length > 0
+    // A converted MKV has both, and its player only knows the HLS tracks
+    const isHls = hlsAudioTracks.length > 0
+    const audioTracks = isHls ? hlsAudioTracks : mkvAudioTracks
 
     function onAudioChange() {
         setSelectedTrack(audioManager?.getSelectedTrackNumberOrNull?.() ?? null)

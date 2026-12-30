@@ -69,6 +69,21 @@ func TestRequestDirectPlayStreamUrlCarriesClientId(t *testing.T) {
 	assert.False(t, r.HasMediaContainer("default"))
 }
 
+func TestTranscodeReencodesVideoThatHlsCannotCarry(t *testing.T) {
+	r, file := newDirectPlayTestRepository(t)
+	hash, _ := videofile.GetHashFromPath(file)
+	for codec, want := range map[string]bool{"h264": false, "vp9": true} {
+		r.playbackManager.mediaContainers.Set(hash, &MediaContainer{
+			Hash:       hash,
+			StreamType: StreamTypeTranscode,
+			MediaInfo:  &videofile.MediaInfo{Video: &videofile.Video{Codec: codec}},
+		})
+		mc, err := r.playbackManager.RequestPlayback(file, StreamTypeTranscode, "tab-a", false)
+		require.NoError(t, err)
+		assert.Equal(t, want, mc.ReencodeVideo, codec)
+	}
+}
+
 func TestRequestTranscodeStreamUrlKeepsSingleClientId(t *testing.T) {
 	r, file := newDirectPlayTestRepository(t)
 	hash, _ := videofile.GetHashFromPath(file)
@@ -79,7 +94,7 @@ func TestRequestTranscodeStreamUrlKeepsSingleClientId(t *testing.T) {
 		StreamUrl:  "/api/v1/mediastream/transcode/master.m3u8",
 	})
 
-	mc, err := r.playbackManager.RequestPlayback(file, StreamTypeTranscode, "tab-a")
+	mc, err := r.playbackManager.RequestPlayback(file, StreamTypeTranscode, "tab-a", false)
 	require.NoError(t, err)
 	assert.Equal(t, "/api/v1/mediastream/transcode/master.m3u8?clientId=tab-a", mc.StreamUrl)
 

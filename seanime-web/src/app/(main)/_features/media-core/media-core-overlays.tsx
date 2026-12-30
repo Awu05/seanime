@@ -28,8 +28,9 @@ export function MediaCoreErrorOverlay(props: {
     onClose?: () => void
     showClearTorrentCacheAction?: boolean
     onClearTorrentCache?: () => void
+    onOpenMediastreamPage?: () => void
 }) {
-    const { playbackError, isMiniPlayer, onClose, showClearTorrentCacheAction, onClearTorrentCache } = props
+    const { playbackError, isMiniPlayer, onClose, showClearTorrentCacheAction, onClearTorrentCache, onOpenMediastreamPage } = props
     if (!playbackError) return null
 
     return (
@@ -51,11 +52,16 @@ export function MediaCoreErrorOverlay(props: {
                 >
                     {playbackError || "An error occurred while playing the stream. Please try again later."}
                 </p>
-                {(onClose || (showClearTorrentCacheAction && onClearTorrentCache)) && (
+                {(onClose || onOpenMediastreamPage || (showClearTorrentCacheAction && onClearTorrentCache)) && (
                     <div className="mt-6 flex items-center justify-center gap-2">
                         {showClearTorrentCacheAction && onClearTorrentCache && (
                             <Button intent="alert-subtle" size={isMiniPlayer ? "sm" : "md"} onClick={onClearTorrentCache}>
                                 Clear torrent cache
+                            </Button>
+                        )}
+                        {onOpenMediastreamPage && (
+                            <Button intent="primary-subtle" size={isMiniPlayer ? "sm" : "md"} onClick={onOpenMediastreamPage}>
+                                Play on the old player page
                             </Button>
                         )}
                         {onClose && (

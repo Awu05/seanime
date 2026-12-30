@@ -10,8 +10,10 @@ import {
 } from "@/app/(main)/_atoms/playback.atoms"
 import { useTorrentstreamAutoplay } from "@/app/(main)/_features/autoplay/autoplay"
 import { __mpt_currentExternalPlayerLinkAtom } from "@/app/(main)/_features/progress-tracking/manual-progress-tracking"
-import { useServerHMACAuth, useServerStatus } from "@/app/(main)/_hooks/use-server-status"
-import { useMediastreamActiveOnDevice, useMediastreamCurrentFile } from "@/app/(main)/mediastream/_lib/mediastream.atoms"
+import { useServerHMACAuth } from "@/app/(main)/_hooks/use-server-status"
+import { getLocalFilePlaybackMethod } from "@/app/(main)/entry/_lib/local-file-playback"
+import { usePlayLocalFileInBrowser } from "@/app/(main)/entry/_lib/play-local-file-in-browser"
+import { useMediastreamCurrentFile } from "@/app/(main)/mediastream/_lib/mediastream.atoms"
 import { clientIdAtom } from "@/app/websocket-provider"
 import { ExternalPlayerLink } from "@/lib/external-player-link/external-player-link"
 import { openTab } from "@/lib/helpers/browser"
@@ -24,10 +26,9 @@ import { toast } from "sonner"
 
 export function useHandlePlayMedia() {
     const router = useRouter()
-    const serverStatus = useServerStatus()
     const clientId = useAtomValue(clientIdAtom)
 
-    const { activeOnDevice: mediastreamActiveOnDevice } = useMediastreamActiveOnDevice()
+    const { canStreamInBrowser, playLocalFileInBrowser } = usePlayLocalFileInBrowser()
     const { setFilePath: setMediastreamFilePath } = useMediastreamCurrentFile()
 
     const { mutate: startManualTracking, isPending: isStarting } = usePlaybackStartManualTracking()
@@ -104,21 +105,20 @@ export function useHandlePlayMedia() {
 
         logger("PLAY MEDIA").info("Playing media file", path)
 
-        //
-        // Electron native player
-        //
-        if (__isElectronDesktop__ && (
-            (!forcePlaybackMethod && electronPlaybackMethod === ElectronPlaybackMethod.NativePlayer) ||
-            (forcePlaybackMethod && forcePlaybackMethod === "nativeplayer")
-        )) {
+        const method = getLocalFilePlaybackMethod({
+            isElectron: __isElectronDesktop__,
+            electronPlaybackMethod,
+            downloadedMediaPlayback,
+            canStreamInBrowser,
+            forced: forcePlaybackMethod,
+        })
+
+        if (method === "nativePlayer") {
             directstreamPlayLocalFile({ path, clientId: clientId ?? "" })
             return
         }
 
-        // If external player link is set, open the media file in the external player
-        if ((!forcePlaybackMethod && downloadedMediaPlayback === PlaybackDownloadedMedia.ExternalPlayerLink) ||
-            (forcePlaybackMethod && forcePlaybackMethod === "externalPlayerLink")
-        ) {
+        if (method === "externalPlayerLink") {
             if (!externalPlayerLink) {
                 toast.error("External player link is not set.")
                 return
@@ -133,12 +133,8 @@ export function useHandlePlayMedia() {
             return
         }
 
-        // Handle media streaming
-        if (serverStatus?.mediastreamSettings?.transcodeEnabled && mediastreamActiveOnDevice) {
-            setMediastreamFilePath(path)
-            React.startTransition(() => {
-                router.push(`/mediastream?id=${mediaId}`)
-            })
+        if (method === "transcode") {
+            playLocalFileInBrowser(path)
             return
         }
 

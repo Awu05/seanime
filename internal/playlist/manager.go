@@ -15,7 +15,6 @@ import (
 	"seanime/internal/platforms/platform"
 	"seanime/internal/torrentstream"
 	"seanime/internal/util"
-	"seanime/internal/videocore"
 	"sync"
 	"sync/atomic"
 
@@ -81,7 +80,6 @@ const (
 
 const (
 	SystemPlayer       = "system"
-	NativePlayer       = "native"
 	ExternalPlayerLink = "externalPlayerLink"
 	Transcode          = "transcode"
 )
@@ -290,11 +288,10 @@ func (m *Manager) startPlaylist(playlist *anime.Playlist, options *startPlaylist
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 
 	playbackManagerSubscriber := m.playbackManager.SubscribeToPlaybackStatus("playlist-manager")
-	videoCoreSubscriber := m.nativePlayer.VideoCore().Subscribe("playlist-manager")
 
 	m.playbackManager.SetPlaylistActive(true)
 
-	// continue in goroutine
+	// This only follows the desktop media players. The built-in player requests the next episode itself.
 	go func() {
 		for {
 			select {
@@ -302,7 +299,6 @@ func (m *Manager) startPlaylist(playlist *anime.Playlist, options *startPlaylist
 				m.logger.Trace().Uint("dbId", playlist.DbId).Msg("playlist: Current playlist context done")
 				m.resetPlaylist()
 				m.playbackManager.UnsubscribeFromPlaybackStatus("playlist-manager")
-				m.nativePlayer.VideoCore().Unsubscribe("playlist-manager")
 				return
 			case event := <-playbackManagerSubscriber.EventCh:
 				if m.playerType.Load() != SystemPlayer {
@@ -362,34 +358,6 @@ func (m *Manager) startPlaylist(playlist *anime.Playlist, options *startPlaylist
 								m.sendCurrentPlaylistToClient()
 							}
 						}
-					}
-				}
-			case event := <-videoCoreSubscriber.Events():
-				if m.playerType.Load() != NativePlayer {
-					continue
-				}
-				if !event.IsNativePlayer() {
-					continue
-				}
-				switch event.(type) {
-				case *videocore.VideoLoadedMetadataEvent:
-					m.state.Store(StateStarted)
-					m.playerType.Store(NativePlayer)
-
-				case *videocore.VideoCompletedEvent:
-					m.markCurrentAsCompleted()
-					m.state.Store(StateCompleted)
-
-				case *videocore.VideoEndedEvent:
-					if m.state.Load() == StateCompleted {
-						m.markCurrentAsCompleted()
-						m.playNextEpisode()
-					}
-					m.state.Store(StateIdle)
-
-				case *videocore.VideoTerminatedEvent:
-					if m.state.Load() == StateStarted || m.state.Load() == StateCompleted {
-						m.StopPlaylist("Playlist stopped")
 					}
 				}
 			}
@@ -571,7 +539,11 @@ func (m *Manager) playEpisode(episode *anime.PlaylistEpisode) {
 	//	return
 	//}
 
-	if (isLf && data.options.LocalFilePlaybackMethod != ClientPlaybackMethodNativePlayer) ||
+	// "transcode" local files play in the native player too, which replaces its stream on its own
+	localFileUsesNativePlayer := data.options.LocalFilePlaybackMethod == ClientPlaybackMethodNativePlayer ||
+		data.options.LocalFilePlaybackMethod == ClientPlaybackMethodTranscode
+
+	if (isLf && !localFileUsesNativePlayer) ||
 		(isNakama && data.options.LocalFilePlaybackMethod != ClientPlaybackMethodNativePlayer) ||
 		(isTorrentOrDebridStream && data.options.StreamPlaybackMethod != ClientPlaybackMethodNativePlayer) ||
 		episode.WatchType == anime.WatchTypeOnline {

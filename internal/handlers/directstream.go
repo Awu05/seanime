@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"seanime/internal/core"
 	"seanime/internal/database/db_bridge"
+	"seanime/internal/database/models"
 	"seanime/internal/directstream"
 	"seanime/internal/mkvparser"
 	"seanime/internal/security"
@@ -16,8 +17,8 @@ import (
 // HandleDirectstreamPlayLocalFile
 //
 //	@summary request local file stream.
-//	@desc This requests a local file stream and returns the media container to start the playback.
-//	@returns mediastream.MediaContainer
+//	@desc This starts a local file stream. The player receives the playback info through websocket events.
+//	@returns bool
 //	@route /api/v1/directstream/play/localfile [POST]
 func (h *Handler) HandleDirectstreamPlayLocalFile(c echo.Context) error {
 	if err := h.guardMediaConsumption(c); err != nil {
@@ -27,6 +28,13 @@ func (h *Handler) HandleDirectstreamPlayLocalFile(c echo.Context) error {
 	type body struct {
 		Path     string `json:"path"`     // The path of the file.
 		ClientId string `json:"clientId"` // The session id
+		// UnsupportedCodecs lists the containers and codecs (e.g. "MKV", "HEVC", "AC3") the client's browser can't play.
+		UnsupportedCodecs []string `json:"unsupportedCodecs,omitempty"`
+		// CanPlayHls is whether the client's browser can play HLS. The file is only converted for
+		// clients that report this.
+		CanPlayHls *bool `json:"canPlayHls,omitempty"`
+		// FailedToPlay is set to play the file again, converted, after the client couldn't decode it.
+		FailedToPlay bool `json:"failedToPlay,omitempty"`
 	}
 
 	var b body
@@ -46,13 +54,43 @@ func (h *Handler) HandleDirectstreamPlayLocalFile(c echo.Context) error {
 		return h.RespondWithError(c, err)
 	}
 
-	session := h.getStreamSession(c)
-
-	return session.DirectStreamManager.PlayLocalFile(c.Request().Context(), directstream.PlayLocalFileOptions{
+	opts := directstream.PlayLocalFileOptions{
 		ClientId:   b.ClientId,
 		Path:       b.Path,
 		LocalFiles: lfs,
-	})
+	}
+
+	settings := h.getMediastreamSettings(c)
+	if b.CanPlayHls != nil && settings != nil && settings.TranscodeEnabled && !h.App.FeatureManager.IsDisabled(core.Transcode) {
+		if err := h.guardPrivilegedMediastream(c, h.App.SecondarySettings.Mediastream); err != nil {
+			return err
+		}
+		opts.ClientSupport = &directstream.ClientMediaSupport{
+			UnsupportedCodecs: b.UnsupportedCodecs,
+			CanPlayHls:        *b.CanPlayHls,
+			FailedToPlay:      b.FailedToPlay,
+		}
+		opts.TranscodeMode = localFileTranscodeMode(settings)
+	}
+
+	session := h.getStreamSession(c)
+
+	if err := session.DirectStreamManager.PlayLocalFile(c.Request().Context(), opts); err != nil {
+		return h.RespondWithError(c, err)
+	}
+
+	return h.RespondWithData(c, true)
+}
+
+func localFileTranscodeMode(settings *models.MediastreamSettings) directstream.TranscodeMode {
+	switch {
+	case settings.DirectPlayOnly:
+		return directstream.TranscodeNever
+	case settings.DisableAutoSwitchToDirectPlay:
+		return directstream.TranscodeAlways
+	default:
+		return directstream.TranscodeAsNeeded
+	}
 }
 
 // HandleDirectstreamConvertSubs
