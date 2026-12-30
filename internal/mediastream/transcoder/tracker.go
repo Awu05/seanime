@@ -229,11 +229,11 @@ func (t *Tracker) KillOrphanedHeads(path string, quality *Quality, audio int32) 
 }
 
 func (t *Tracker) killOrphanedHeads(stream *Stream) {
-	stream.headsLock.RLock()
-	defer stream.headsLock.RUnlock()
+	stream.lockHeads()
+	defer stream.unlockHeads()
 
 	for encoderId, head := range stream.heads {
-		if head == DeletedHead {
+		if head.isDeleted() {
 			continue
 		}
 
