@@ -75,8 +75,9 @@ The same APK runs on Android TV (Shield, Google TV...):
     shown, otherwise the bottom control bar. Moving down past the last row
     hands left/right back to seeking.
   - OK with no control focused plays or pauses.
-- **Back:** closes an open dialog/menu or leaves the player controls before
-  going back a page.
+- **Back:** closes an open dialog/menu, leaves the player controls or shrinks
+  the player to the mini player before going back a page. Pressing it twice
+  within 0.8s closes the player and stops the stream, also from the mini player.
 
 ### How the media controls work
 
