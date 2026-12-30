@@ -381,6 +381,8 @@ export function NativePlayer() {
         })
 
         setTimeout(() => {
+            // Another stream was opened in the meantime
+            if (!terminatedRef.current) return
             setState(draft => {
                 draft.active = false
                 return

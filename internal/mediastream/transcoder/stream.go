@@ -50,8 +50,6 @@ type Stream struct {
 	logger   *zerolog.Logger
 	settings *Settings
 	killCh   chan struct{}
-	ctx      context.Context
-	cancel   context.CancelFunc
 }
 
 type Segment struct {
@@ -69,15 +67,21 @@ type Segment struct {
 type Head struct {
 	segment int32
 	end     int32
-	command *exec.Cmd
-	stdin   io.WriteCloser
+	cancel  context.CancelFunc // Stops this encoder only
 }
 
 var DeletedHead = Head{
 	segment: -1,
 	end:     -1,
-	command: nil,
 }
+
+func (h Head) isDeleted() bool {
+	return h.end == DeletedHead.end
+}
+
+// encoderQuitTimeout is how long a stopped encoder gets to quit on its own before it's killed.
+// It can't quit while it's blocked reading its input, e.g. from an unreachable network drive.
+var encoderQuitTimeout = 5 * time.Second
 
 var streamLogger = util.NewLogger()
 
@@ -96,7 +100,6 @@ func NewStream(
 	ret.settings = settings
 	ret.logger = logger
 	ret.killCh = make(chan struct{})
-	ret.ctx, ret.cancel = context.WithCancel(context.Background())
 
 	length, isDone := file.Keyframes.Length()
 	ret.segments = make([]Segment, length, max(length, 2000))
@@ -259,6 +262,9 @@ func (ts *Stream) Kill() {
 	ts.lockHeads()
 	defer ts.unlockHeads()
 
+	if !ts.IsKilled() {
+		close(ts.killCh)
+	}
 	for id := range ts.heads {
 		ts.KillHead(id)
 	}
@@ -277,17 +283,12 @@ func (ts *Stream) IsKilled() bool {
 // KillHead
 // Stream is assumed to be locked
 func (ts *Stream) KillHead(encoderId int) {
-	defer streamLogger.Trace().Int("eid", encoderId).Msgf("transcoder: Killed %s encoder head", ts.kind)
-	defer func() {
-		_ = recover()
-	}()
-	close(ts.killCh)
-	ts.cancel()
-	if ts.heads[encoderId] == DeletedHead || ts.heads[encoderId].command == nil {
+	if ts.heads[encoderId].isDeleted() {
 		return
 	}
-	ts.heads[encoderId].command.Process.Signal(os.Interrupt)
+	ts.heads[encoderId].cancel()
 	ts.heads[encoderId] = DeletedHead
+	streamLogger.Trace().Int("eid", encoderId).Msgf("transcoder: Killed %s encoder head", ts.kind)
 }
 
 //////////////////////////////
@@ -349,9 +350,17 @@ func (ts *Stream) run(start int32) error {
 	}
 	ts.unlockSegments()
 
+	ctx, cancel := context.WithCancel(context.Background())
+	started := false
+	defer func() {
+		if !started {
+			cancel()
+		}
+	}()
+
 	ts.lockHeads()
 	encoderId := len(ts.heads)
-	ts.heads = append(ts.heads, Head{segment: start, end: end, command: nil})
+	ts.heads = append(ts.heads, Head{segment: start, end: end, cancel: cancel})
 	ts.unlockHeads()
 
 	streamLogger.Trace().Any("eid", encoderId).Msgf(
@@ -498,10 +507,7 @@ func (ts *Stream) run(start int32) error {
 	if err != nil {
 		return err
 	}
-	ts.lockHeads()
-	ts.heads[encoderId].command = cmd
-	ts.heads[encoderId].stdin = stdin
-	ts.unlockHeads()
+	started = true
 
 	go func(stdin io.WriteCloser) {
 		scanner := bufio.NewScanner(stdout)
@@ -519,6 +525,11 @@ func (ts *Stream) run(start int32) error {
 				continue
 			}
 			ts.lockHeads()
+			if ts.heads[encoderId].isDeleted() {
+				// A killed encoder cuts its last segment short, so it must not be marked as ready
+				ts.unlockHeads()
+				return
+			}
 			ts.heads[encoderId].segment = segment
 			ts.unlockHeads()
 			if debugFfmpegOutput {
@@ -571,20 +582,26 @@ func (ts *Stream) run(start int32) error {
 		}
 	}(stdin)
 
+	exited := make(chan struct{})
+
 	// Listen for kill signal
 	go func(stdin io.WriteCloser) {
+		<-ctx.Done()
+		_, _ = stdin.Write([]byte("q"))
+		_ = stdin.Close()
 		select {
-		case <-ts.ctx.Done():
-			streamLogger.Trace().Int("eid", encoderId).Msgf("transcoder: Aborting ffmpeg process for %s", ts.kind)
-			_, _ = stdin.Write([]byte("q"))
-			_ = stdin.Close()
-			return
+		case <-exited:
+		case <-time.After(encoderQuitTimeout):
+			streamLogger.Warn().Int("eid", encoderId).Msg("transcoder: ffmpeg didn't quit, killing it")
+			_ = cmd.Process.Kill()
 		}
 	}(stdin)
 
 	// Listen for process termination
 	go func() {
 		err := cmd.Wait()
+		close(exited)
+		cancel()
 		var exitErr *exec.ExitError
 		// Check if hardware acceleration was attempted and if stderr indicates a failure to use it
 		if len(ts.settings.HwAccel.DecodeFlags) > 0 {
