@@ -1,12 +1,15 @@
 package directstream
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"seanime/internal/events"
 	"seanime/internal/library/anime"
+	"seanime/internal/mkvparser"
 	"seanime/internal/nativeplayer"
+	"seanime/internal/util/result"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,6 +25,7 @@ func newLocalFileTestStream(t *testing.T, requester TranscodeRequester, filename
 	require.NoError(t, os.WriteFile(path, []byte("video"), 0644))
 
 	ts := newTranscodeTestStream(requester, "")
+	ts.manager.parserCache = result.NewCache[string, *mkvparser.MetadataParser]()
 	s := &LocalFileStream{
 		localFile:     &anime.LocalFile{Path: path},
 		clientSupport: support,
@@ -46,6 +50,7 @@ func localFileToasts(s *LocalFileStream) []string {
 }
 
 func TestLocalFilePlayback(t *testing.T) {
+	failedClient := &ClientMediaSupport{CanPlayHls: true, FailedToPlay: true}
 	noHls := &ClientMediaSupport{UnsupportedCodecs: []string{"HEVC"}}
 
 	tests := []struct {
@@ -55,10 +60,17 @@ func TestLocalFilePlayback(t *testing.T) {
 		support       *ClientMediaSupport
 		mode          TranscodeMode
 		wantTranscode bool
+		wantReencode  bool
 		wantToast     string
 	}{
 		{name: "playable file plays directly", requester: &fakeTranscodeRequester{}, support: hlsClient, mode: TranscodeAsNeeded},
 		{name: "unplayable file is converted", requester: &fakeTranscodeRequester{undecodable: "HEVC"}, support: hlsClient, mode: TranscodeAsNeeded, wantTranscode: true},
+		{name: "undecodable video is re-encoded", requester: &fakeTranscodeRequester{undecodable: "HEVC", undecodableVideo: true}, support: hlsClient, mode: TranscodeAsNeeded, wantTranscode: true, wantReencode: true},
+		{name: "file the client failed to play is re-encoded", requester: &fakeTranscodeRequester{}, support: failedClient, mode: TranscodeAsNeeded, wantTranscode: true, wantReencode: true},
+		{name: "file the client failed to play stays direct in direct play only", requester: &fakeTranscodeRequester{}, support: failedClient, mode: TranscodeNever},
+		{name: "mkv the parser can't read plays directly", filename: "broken.mkv", requester: &fakeTranscodeRequester{}, support: hlsClient, mode: TranscodeAsNeeded},
+		{name: "mkv the parser can't read is converted", filename: "broken.mkv", requester: &fakeTranscodeRequester{undecodable: "MKV"}, support: hlsClient, mode: TranscodeAsNeeded, wantTranscode: true},
+		{name: "m4v plays directly", filename: "ep.m4v", requester: &fakeTranscodeRequester{}, support: hlsClient, mode: TranscodeAsNeeded},
 		{name: "extension without a content type is converted", filename: "ep.wmv", requester: &fakeTranscodeRequester{undecodable: "WMV"}, support: hlsClient, mode: TranscodeAsNeeded, wantTranscode: true},
 		{name: "always transcode converts a playable file", requester: &fakeTranscodeRequester{}, support: hlsClient, mode: TranscodeAlways, wantTranscode: true},
 		{name: "direct play only never converts", requester: &fakeTranscodeRequester{undecodable: "HEVC"}, support: hlsClient, mode: TranscodeNever, wantToast: "(HEVC)"},
@@ -84,6 +96,7 @@ func TestLocalFilePlayback(t *testing.T) {
 			if tt.wantTranscode {
 				requireTranscoded(t, info)
 				require.Equal(t, []string{s.localFile.Path + "|client-1"}, tt.requester.requested)
+				require.Equal(t, []bool{tt.wantReencode}, tt.requester.reencoded)
 			} else {
 				require.Contains(t, info.StreamUrl, "/directstream/stream")
 			}
@@ -112,6 +125,22 @@ func last(s []string) string {
 		return ""
 	}
 	return s[len(s)-1]
+}
+
+func TestLocalFileThatFailsToLoadIsNamedInTheError(t *testing.T) {
+	s := newLocalFileTestStream(t, &fakeTranscodeRequester{}, "ep.mp4", hlsClient, TranscodeAsNeeded)
+	require.NoError(t, os.Remove(s.localFile.Path))
+
+	s.manager.loadStream(s)
+
+	rec := s.manager.wsEventManager.(*playerEventRecorder)
+	require.Equal(t, string(nativeplayer.ServerEventError), last(rec.playerEvents))
+	sent := rec.Events()
+	payload, err := json.Marshal(sent[len(sent)-1].Payload)
+	require.NoError(t, err)
+	path, err := json.Marshal(s.localFile.Path)
+	require.NoError(t, err)
+	require.Contains(t, string(payload), `"path":`+string(path))
 }
 
 func TestLocalFileStreamErrorStopsTranscode(t *testing.T) {

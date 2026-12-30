@@ -1068,12 +1068,12 @@ type mediastreamTranscodeAdapter struct {
 	repo *mediastream.Repository
 }
 
-func (a *mediastreamTranscodeAdapter) RequestTranscodeStream(filepath string, clientId string) error {
-	_, err := a.repo.RequestTranscodeStream(filepath, clientId)
+func (a *mediastreamTranscodeAdapter) RequestTranscodeStream(filepath string, clientId string, reencodeVideo bool) error {
+	_, err := a.repo.RequestTranscodeStream(filepath, clientId, reencodeVideo)
 	return err
 }
 
-func (a *mediastreamTranscodeAdapter) UndecodableCodec(filepath string, unsupportedCodecs []string) (string, error) {
+func (a *mediastreamTranscodeAdapter) UndecodableCodec(filepath string, unsupportedCodecs []string) (string, bool, error) {
 	return a.repo.UndecodableCodec(filepath, unsupportedCodecs)
 }
 

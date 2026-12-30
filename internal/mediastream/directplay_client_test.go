@@ -79,7 +79,7 @@ func TestRequestTranscodeStreamUrlKeepsSingleClientId(t *testing.T) {
 		StreamUrl:  "/api/v1/mediastream/transcode/master.m3u8",
 	})
 
-	mc, err := r.playbackManager.RequestPlayback(file, StreamTypeTranscode, "tab-a")
+	mc, err := r.playbackManager.RequestPlayback(file, StreamTypeTranscode, "tab-a", false)
 	require.NoError(t, err)
 	assert.Equal(t, "/api/v1/mediastream/transcode/master.m3u8?clientId=tab-a", mc.StreamUrl)
 

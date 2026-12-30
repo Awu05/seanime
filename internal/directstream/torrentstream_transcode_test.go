@@ -16,16 +16,19 @@ import (
 )
 
 type fakeTranscodeRequester struct {
-	requestErr  error
-	undecodable string
-	probeErr    error
-	onRequest   func()
-	requested   []string
-	preloaded   []string
-	shutdowns   []string
+	reencoded        []bool
+	undecodableVideo bool
+	requestErr       error
+	undecodable      string
+	probeErr         error
+	onRequest        func()
+	requested        []string
+	preloaded        []string
+	shutdowns        []string
 }
 
-func (f *fakeTranscodeRequester) RequestTranscodeStream(filepath string, clientId string) error {
+func (f *fakeTranscodeRequester) RequestTranscodeStream(filepath string, clientId string, reencodeVideo bool) error {
+	f.reencoded = append(f.reencoded, reencodeVideo)
 	f.requested = append(f.requested, filepath+"|"+clientId)
 	if f.onRequest != nil {
 		f.onRequest()
@@ -33,8 +36,8 @@ func (f *fakeTranscodeRequester) RequestTranscodeStream(filepath string, clientI
 	return f.requestErr
 }
 
-func (f *fakeTranscodeRequester) UndecodableCodec(string, []string) (string, error) {
-	return f.undecodable, f.probeErr
+func (f *fakeTranscodeRequester) UndecodableCodec(string, []string) (string, bool, error) {
+	return f.undecodable, f.undecodableVideo, f.probeErr
 }
 
 func (f *fakeTranscodeRequester) PreloadFirstSegments(filepath string, clientId string) {

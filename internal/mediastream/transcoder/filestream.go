@@ -151,8 +151,8 @@ func (fs *FileStream) Destroy() {
 	_ = os.RemoveAll(fs.Out)
 }
 
-// GetMaster generates the master playlist.
-func (fs *FileStream) GetMaster() string {
+// GetMaster generates the master playlist. reencodeVideo leaves out the original video, for clients that can't decode it.
+func (fs *FileStream) GetMaster(reencodeVideo bool) string {
 	master := "#EXTM3U\n"
 	if fs.Info.Video != nil {
 		var transmuxQuality Quality
@@ -162,7 +162,7 @@ func (fs *FileStream) GetMaster() string {
 				break
 			}
 		}
-		{
+		if !reencodeVideo {
 			bitrate := float64(fs.Info.Video.Bitrate)
 			master += "#EXT-X-STREAM-INF:"
 			master += fmt.Sprintf("AVERAGE-BANDWIDTH=%d,", int(math.Min(bitrate*0.8, float64(transmuxQuality.AverageBitrate()))))
@@ -182,7 +182,7 @@ func (fs *FileStream) GetMaster() string {
 
 		for _, quality := range Qualities {
 			sameCodec := fs.Info.Video.MimeCodec != nil && strings.HasPrefix(*fs.Info.Video.MimeCodec, transmuxPrefix)
-			includeLvl := quality.Height() < fs.Info.Video.Quality.Height() || (quality.Height() == fs.Info.Video.Quality.Height() && !sameCodec)
+			includeLvl := quality.Height() < fs.Info.Video.Quality.Height() || (quality.Height() == fs.Info.Video.Quality.Height() && (!sameCodec || reencodeVideo))
 
 			if includeLvl {
 				master += "#EXT-X-STREAM-INF:"

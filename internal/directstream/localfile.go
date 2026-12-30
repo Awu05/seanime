@@ -40,6 +40,9 @@ type ClientMediaSupport struct {
 	// named as in videofile.MediaInfo.UndecodableCodec.
 	UnsupportedCodecs []string
 	CanPlayHls        bool
+	// FailedToPlay is set when the client already tried to play the file directly and couldn't decode it,
+	// whatever it reported as unsupported.
+	FailedToPlay bool
 }
 
 // TranscodeMode is when a local file is sent through the HLS transcoder.
@@ -153,13 +156,12 @@ func (s *LocalFileStream) LoadPlaybackInfo() (ret *nativeplayer.PlaybackInfo, er
 			defer cancel()
 			metadata := parser.GetMetadata(parseCtx)
 			if metadata.Error != nil {
-				s.logger.Error().Err(metadata.Error).Msg("directstream(torrent): Failed to get metadata")
-				s.playbackInfoErr = fmt.Errorf("failed to get metadata: %w", metadata.Error)
-				return
+				// The player or the transcoder may still read the file, only without its embedded subtitles
+				s.logger.Error().Err(metadata.Error).Msg("directstream(file): Failed to get metadata, playing without it")
+			} else {
+				playbackInfo.MkvMetadata = metadata
+				playbackInfo.MkvMetadataParser = mo.Some(parser)
 			}
-
-			playbackInfo.MkvMetadata = metadata
-			playbackInfo.MkvMetadataParser = mo.Some(parser)
 		}
 
 		s.transcodeIfNeeded(&playbackInfo)
@@ -177,21 +179,21 @@ func (s *LocalFileStream) transcodeIfNeeded(playbackInfo *nativeplayer.PlaybackI
 		return
 	}
 
-	codec := ""
-	if s.transcodeMode != TranscodeAlways {
-		var err error
-		codec, err = s.manager.transcodeRequester.UndecodableCodec(s.localFile.Path, s.clientSupport.UnsupportedCodecs)
-		if err != nil {
-			s.logger.Warn().Err(err).Msg("directstream(file): Failed to check if the client can play the file, playing it directly")
-			return
-		}
-		if codec == "" {
-			return
-		}
-		if s.transcodeMode == TranscodeNever {
+	codec, reencodeVideo, err := s.manager.transcodeRequester.UndecodableCodec(s.localFile.Path, s.clientSupport.UnsupportedCodecs)
+	if err != nil {
+		s.logger.Warn().Err(err).Msg("directstream(file): Failed to check if the client can play the file")
+	}
+
+	if s.transcodeMode == TranscodeNever {
+		if codec != "" {
 			s.warnClient(fmt.Sprintf("This browser can't play this file's format (%s) properly, and transcoding is off. Turn off \"Direct play only\" in the media streaming settings to convert it.", codec))
-			return
 		}
+		return
+	}
+	if s.clientSupport.FailedToPlay {
+		reencodeVideo = true
+	} else if s.transcodeMode == TranscodeAsNeeded && codec == "" {
+		return
 	}
 
 	if !s.clientSupport.CanPlayHls {
@@ -199,8 +201,8 @@ func (s *LocalFileStream) transcodeIfNeeded(playbackInfo *nativeplayer.PlaybackI
 		return
 	}
 
-	s.logger.Info().Str("codec", codec).Msg("directstream(file): Using HLS transcode")
-	if err := s.startTranscode(playbackInfo, s.localFile.Path); err != nil {
+	s.logger.Info().Str("codec", codec).Bool("reencodeVideo", reencodeVideo).Msg("directstream(file): Using HLS transcode")
+	if err := s.startTranscode(playbackInfo, s.localFile.Path, reencodeVideo); err != nil {
 		s.logger.Warn().Err(err).Msg("directstream(file): Failed to request transcode, playing the file directly")
 		s.warnClient("This file couldn't be converted, so it may not play properly. Check the media streaming settings.")
 	}

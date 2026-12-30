@@ -6,13 +6,14 @@ import (
 )
 
 // startTranscode points the player at an HLS transcode of source, a file path or a URL the server can read.
+// reencodeVideo is for clients that can't decode the video codec, otherwise the video may be copied as is.
 // It leaves playbackInfo as is when it fails or the stream was terminated.
 // Streams that call it must call stopTranscode when they end.
-func (s *BaseStream) startTranscode(playbackInfo *nativeplayer.PlaybackInfo, source string) error {
+func (s *BaseStream) startTranscode(playbackInfo *nativeplayer.PlaybackInfo, source string, reencodeVideo bool) error {
 	if s.terminated() {
 		return nil
 	}
-	if err := s.manager.transcodeRequester.RequestTranscodeStream(source, s.clientId); err != nil {
+	if err := s.manager.transcodeRequester.RequestTranscodeStream(source, s.clientId, reencodeVideo); err != nil {
 		return err
 	}
 	s.isTranscoding.Store(true)

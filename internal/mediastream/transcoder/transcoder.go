@@ -129,7 +129,7 @@ func (t *Transcoder) getFileStream(path string, hash string, mediaInfo *videofil
 	return ret, nil
 }
 
-func (t *Transcoder) GetMaster(path string, hash string, mediaInfo *videofile.MediaInfo, client string) (string, error) {
+func (t *Transcoder) GetMaster(path string, hash string, mediaInfo *videofile.MediaInfo, reencodeVideo bool, client string) (string, error) {
 	if debugStream {
 		start := time.Now()
 		t.logger.Trace().Msgf("transcoder: Retrieving master file")
@@ -146,7 +146,7 @@ func (t *Transcoder) GetMaster(path string, hash string, mediaInfo *videofile.Me
 		audio:   -1,
 		head:    -1,
 	}
-	return stream.GetMaster(), nil
+	return stream.GetMaster(reencodeVideo), nil
 }
 
 func (t *Transcoder) GetVideoIndex(

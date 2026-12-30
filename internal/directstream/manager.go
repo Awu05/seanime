@@ -78,10 +78,11 @@ type (
 	// TranscodeRequester is an interface for requesting transcode streams.
 	// This avoids a direct dependency on the mediastream package.
 	TranscodeRequester interface {
-		RequestTranscodeStream(filepath string, clientId string) error
+		RequestTranscodeStream(filepath string, clientId string, reencodeVideo bool) error
 		// UndecodableCodec names the first thing in the file a client can't play, given the codecs it
-		// reported as unsupported, or returns "" when it can play the file.
-		UndecodableCodec(filepath string, unsupportedCodecs []string) (string, error)
+		// reported as unsupported, or returns "" when it can play the file. isVideo is whether the client
+		// can't decode the video codec, even if something else is named.
+		UndecodableCodec(filepath string, unsupportedCodecs []string) (name string, isVideo bool, err error)
 		PreloadFirstSegments(filepath string, clientId string)
 		NotifyDownloadComplete(remotePath string, localPath string, expectedSize int64)
 		GetTranscodeDir() string

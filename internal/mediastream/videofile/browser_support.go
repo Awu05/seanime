@@ -9,28 +9,35 @@ import (
 // unsupported lists the names the browser reported (codec-utils.ts in the web client): "MKV", "HEVC", "Hi10P",
 // "AV1", "AC3", "EAC3", "DTS" and "TRUEHD". Formats no browser plays don't need to be reported.
 // Every audio track counts, because the player can switch to any of them.
-func (mi *MediaInfo) UndecodableCodec(unsupported []string) string {
+// isVideo is whether the browser can't decode the video codec, even if the container is what is named.
+func (mi *MediaInfo) UndecodableCodec(unsupported []string) (name string, isVideo bool) {
+	videoCodec := ""
+	if mi.Video != nil {
+		if codec, known := videoCodecName(mi.Video); !known || slices.Contains(unsupported, codec) {
+			videoCodec = codec
+		}
+	}
+	isVideo = videoCodec != ""
+
 	switch ext := strings.ToLower(mi.Extension); ext {
 	case "mp4", "m4v", "webm", "mov":
 	case "mkv":
 		if slices.Contains(unsupported, "MKV") {
-			return "MKV"
+			return "MKV", isVideo
 		}
 	default:
-		return strings.ToUpper(ext)
+		return strings.ToUpper(ext), isVideo
 	}
 
-	if mi.Video != nil {
-		if name, known := videoCodecName(mi.Video); !known || slices.Contains(unsupported, name) {
-			return name
-		}
+	if isVideo {
+		return videoCodec, true
 	}
 	for i := range mi.Audios {
 		if name, known := audioCodecName(mi.Audios[i].Codec); !known || slices.Contains(unsupported, name) {
-			return name
+			return name, false
 		}
 	}
-	return ""
+	return "", false
 }
 
 // videoCodecName names a video codec. known is false for codecs no browser plays.

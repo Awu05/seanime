@@ -204,6 +204,7 @@ type (
 		Playlist VideoPlaylistState `json:"playlist"`
 	}
 	clientVideoErrorPayload struct {
+		ID    string `json:"id"`
 		Error string `json:"error"`
 	}
 	clientVideoEndedPayload struct {
@@ -336,7 +337,10 @@ type (
 	}
 	VideoErrorEvent struct {
 		BaseVideoEvent
-		Error string `json:"error"`
+		// ReportedId is the playback ID the client sent, empty if it sent none.
+		// Unlike GetPlaybackId, it is never filled in from the current playback state.
+		ReportedId string `json:"-"`
+		Error      string `json:"error"`
 	}
 	VideoSeekedEvent struct {
 		BaseVideoEvent
@@ -372,6 +376,8 @@ type (
 	// For the Web Player, this happens when the video player unmounts (user navigates away from the page).
 	VideoTerminatedEvent struct {
 		BaseVideoEvent
+		// ReportedId is the playback ID the client sent, see VideoErrorEvent.ReportedId.
+		ReportedId string `json:"-"`
 	}
 	VideoCompletedEvent struct {
 		BaseVideoEvent

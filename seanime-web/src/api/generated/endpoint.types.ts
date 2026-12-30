@@ -775,6 +775,10 @@ export type DirectstreamPlayLocalFile_Variables = {
      *  clients that report this.
      */
     canPlayHls?: boolean
+    /**
+     *  FailedToPlay is set to play the file again, converted, after the client couldn't decode it.
+     */
+    failedToPlay?: boolean
 }
 
 /**

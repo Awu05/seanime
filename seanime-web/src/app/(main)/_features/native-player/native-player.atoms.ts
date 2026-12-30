@@ -1,4 +1,4 @@
-import { NativePlayer_PlaybackInfo } from "@/api/generated/types"
+import { Anime_LocalFile, NativePlayer_PlaybackInfo } from "@/api/generated/types"
 import { atomWithImmer } from "jotai-immer"
 
 export type NativePlayerState = {
@@ -6,6 +6,8 @@ export type NativePlayerState = {
     playbackInfo: NativePlayer_PlaybackInfo | null
     playbackError: string | null
     loadingState: string | null
+    // The local file that failed before its playback info arrived
+    failedLocalFile?: Anime_LocalFile | null
 }
 
 export const nativePlayer_initialState: NativePlayerState = {
@@ -13,6 +15,7 @@ export const nativePlayer_initialState: NativePlayerState = {
     playbackInfo: null,
     playbackError: null,
     loadingState: null,
+    failedLocalFile: null,
 }
 
 export const nativePlayer_stateAtom = atomWithImmer<NativePlayerState>(nativePlayer_initialState)

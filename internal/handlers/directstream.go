@@ -33,6 +33,8 @@ func (h *Handler) HandleDirectstreamPlayLocalFile(c echo.Context) error {
 		// CanPlayHls is whether the client's browser can play HLS. The file is only converted for
 		// clients that report this.
 		CanPlayHls *bool `json:"canPlayHls,omitempty"`
+		// FailedToPlay is set to play the file again, converted, after the client couldn't decode it.
+		FailedToPlay bool `json:"failedToPlay,omitempty"`
 	}
 
 	var b body
@@ -63,7 +65,11 @@ func (h *Handler) HandleDirectstreamPlayLocalFile(c echo.Context) error {
 		if err := h.guardPrivilegedMediastream(c, h.App.SecondarySettings.Mediastream); err != nil {
 			return err
 		}
-		opts.ClientSupport = &directstream.ClientMediaSupport{UnsupportedCodecs: b.UnsupportedCodecs, CanPlayHls: *b.CanPlayHls}
+		opts.ClientSupport = &directstream.ClientMediaSupport{
+			UnsupportedCodecs: b.UnsupportedCodecs,
+			CanPlayHls:        *b.CanPlayHls,
+			FailedToPlay:      b.FailedToPlay,
+		}
 		opts.TranscodeMode = localFileTranscodeMode(settings)
 	}
 

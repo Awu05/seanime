@@ -1085,7 +1085,8 @@ func (vc *VideoCore) listenToClientEvents() {
 					payload := &clientVideoErrorPayload{}
 					if err := playerEvent.UnmarshalAs(&payload); err == nil {
 						vc.PushEvent(&VideoErrorEvent{
-							Error: payload.Error,
+							ReportedId: payload.ID,
+							Error:      payload.Error,
 						})
 					}
 				case PlayerEventVideoTerminated:
@@ -1095,7 +1096,7 @@ func (vc *VideoCore) listenToClientEvents() {
 						eventClientID = payload.ClientId
 					}
 
-					event := &VideoTerminatedEvent{}
+					event := &VideoTerminatedEvent{ReportedId: payload.ID}
 					if state, ok := vc.GetPlaybackState(); ok {
 						playbackID := state.PlaybackInfo.Id
 						if payload.ID != "" {

@@ -134,7 +134,7 @@ func (s *TorrentStream) useAudioTranscode(playbackInfo *nativeplayer.PlaybackInf
 	}
 
 	s.logger.Info().Str("codec", codec).Msg("directstream(torrent): The client can't decode the audio, using HLS transcode")
-	if err := s.startTranscode(playbackInfo, s.transcodeSourceUrl); err != nil {
+	if err := s.startTranscode(playbackInfo, s.transcodeSourceUrl, false); err != nil {
 		s.logger.Warn().Err(err).Msg("directstream(torrent): Failed to request transcode, falling back to direct stream")
 		s.warnSilentAudio(codec, enableTranscodingHint)
 	}
