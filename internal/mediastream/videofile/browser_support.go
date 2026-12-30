@@ -40,6 +40,19 @@ func (mi *MediaInfo) UndecodableCodec(unsupported []string) (name string, isVide
 	return "", false
 }
 
+// CanCopyVideoToHls reports whether the video can be put in an HLS stream without encoding it again.
+// The segments are MPEG-TS, which has no support for AV1, VP8 and VP9.
+func (mi *MediaInfo) CanCopyVideoToHls() bool {
+	if mi == nil || mi.Video == nil {
+		return true
+	}
+	switch strings.ToLower(mi.Video.Codec) {
+	case "av1", "vp8", "vp9":
+		return false
+	}
+	return true
+}
+
 // videoCodecName names a video codec. known is false for codecs no browser plays.
 func videoCodecName(video *Video) (name string, known bool) {
 	switch codec := strings.ToLower(video.Codec); codec {

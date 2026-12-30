@@ -9,6 +9,7 @@ import (
 	"seanime/internal/library/anime"
 	"seanime/internal/mkvparser"
 	"seanime/internal/nativeplayer"
+	"seanime/internal/util"
 	"seanime/internal/util/result"
 	"testing"
 
@@ -68,8 +69,8 @@ func TestLocalFilePlayback(t *testing.T) {
 		{name: "undecodable video is re-encoded", requester: &fakeTranscodeRequester{undecodable: "HEVC", undecodableVideo: true}, support: hlsClient, mode: TranscodeAsNeeded, wantTranscode: true, wantReencode: true},
 		{name: "file the client failed to play is re-encoded", requester: &fakeTranscodeRequester{}, support: failedClient, mode: TranscodeAsNeeded, wantTranscode: true, wantReencode: true},
 		{name: "file the client failed to play stays direct in direct play only", requester: &fakeTranscodeRequester{}, support: failedClient, mode: TranscodeNever},
-		{name: "mkv the parser can't read plays directly", filename: "broken.mkv", requester: &fakeTranscodeRequester{}, support: hlsClient, mode: TranscodeAsNeeded},
-		{name: "mkv the parser can't read is converted", filename: "broken.mkv", requester: &fakeTranscodeRequester{undecodable: "MKV"}, support: hlsClient, mode: TranscodeAsNeeded, wantTranscode: true},
+		{name: "mkv the parser can't read plays directly", filename: "broken.mkv", requester: &fakeTranscodeRequester{}, support: hlsClient, mode: TranscodeAsNeeded, wantToast: "subtitles couldn't be read"},
+		{name: "mkv the parser can't read is converted", filename: "broken.mkv", requester: &fakeTranscodeRequester{undecodable: "MKV"}, support: hlsClient, mode: TranscodeAsNeeded, wantTranscode: true, wantToast: "subtitles couldn't be read"},
 		{name: "m4v plays directly", filename: "ep.m4v", requester: &fakeTranscodeRequester{}, support: hlsClient, mode: TranscodeAsNeeded},
 		{name: "extension without a content type is converted", filename: "ep.wmv", requester: &fakeTranscodeRequester{undecodable: "WMV"}, support: hlsClient, mode: TranscodeAsNeeded, wantTranscode: true},
 		{name: "always transcode converts a playable file", requester: &fakeTranscodeRequester{}, support: hlsClient, mode: TranscodeAlways, wantTranscode: true},
@@ -118,6 +119,13 @@ func TestLocalFilePlayback(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFileIsReadAgainAfterItsMetadataCouldNotBeRead(t *testing.T) {
+	s := newLocalFileTestStream(t, &fakeTranscodeRequester{}, "broken.mkv", hlsClient, TranscodeAsNeeded)
+	s.manager.loadStream(s)
+	_, cached := s.manager.parserCache.Get(util.Base64EncodeStr(s.localFile.Path))
+	require.False(t, cached, "the failure would be repeated until the cache expires")
 }
 
 func last(s []string) string {

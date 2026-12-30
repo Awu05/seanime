@@ -6,6 +6,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestMediaInfoCanCopyVideoToHls(t *testing.T) {
+	for codec, want := range map[string]bool{"h264": true, "hevc": true, "AV1": false, "vp8": false, "vp9": false} {
+		mi := &MediaInfo{Video: &Video{Codec: codec}}
+		require.Equal(t, want, mi.CanCopyVideoToHls(), codec)
+	}
+	require.True(t, (&MediaInfo{}).CanCopyVideoToHls(), "audio only")
+}
+
 func TestMediaInfoUndecodableCodec(t *testing.T) {
 	info := func(ext, video, pixFmt string, audios ...string) *MediaInfo {
 		mi := &MediaInfo{Extension: ext}

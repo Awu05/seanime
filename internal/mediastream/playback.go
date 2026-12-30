@@ -37,7 +37,8 @@ type (
 		StreamType StreamType           `json:"streamType"` // Tells the frontend how to play the media.
 		StreamUrl  string               `json:"streamUrl"`  // The relative endpoint to stream the media.
 		MediaInfo  *videofile.MediaInfo `json:"mediaInfo"`
-		// ReencodeVideo leaves the original video out of the transcoded stream, for clients that can't decode it.
+		// ReencodeVideo leaves the original video out of the transcoded stream, because the client can't
+		// decode it or it can't be copied into one.
 		ReencodeVideo bool `json:"-"`
 		//Metadata  *Metadata       `json:"metadata"`
 		// todo: add more fields (e.g. metadata)
@@ -79,7 +80,7 @@ func (p *PlaybackManager) RequestPlayback(filepath string, streamType StreamType
 	// Create a client-specific copy with clientId in the stream URL, so the stream
 	// requests find this client's file even when several tabs share one client cookie.
 	clientContainer := *ret
-	clientContainer.ReencodeVideo = reencodeVideo
+	clientContainer.ReencodeVideo = reencodeVideo || !clientContainer.MediaInfo.CanCopyVideoToHls()
 	if clientId != "" && !strings.Contains(clientContainer.StreamUrl, "clientId=") {
 		sep := "?"
 		if strings.Contains(clientContainer.StreamUrl, "?") {

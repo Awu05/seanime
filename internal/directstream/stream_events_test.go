@@ -2,9 +2,13 @@ package directstream
 
 import (
 	"bytes"
+	"os"
 	"seanime/internal/events"
 	"seanime/internal/library/anime"
 	"seanime/internal/mkvparser"
+	"seanime/internal/platforms/platform"
+	"seanime/internal/testmocks"
+	"seanime/internal/util"
 	"seanime/internal/videocore"
 	"strings"
 	"sync"
@@ -99,6 +103,79 @@ func TestErrorOfTheCurrentStreamStopsIt(t *testing.T) {
 	send(videocore.PlayerEventVideoLoaded, loadedPayload(s.playbackInfo.ID))
 
 	send(videocore.PlayerEventVideoError, map[string]any{"id": s.playbackInfo.ID, "error": "decode failed"})
+	requireStopped(t, s)
+}
+
+func TestLateEventsOfThePreviousStreamAreIgnored(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		loaded bool
+	}{{"while the new one loads", false}, {"once the new one is ready", true}} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newLocalFileTestStream(t, &fakeTranscodeRequester{}, "ep.mp4", hlsClient, TranscodeAsNeeded)
+			fakePlatform := testmocks.NewFakePlatformBuilder().Build()
+			s.manager.platformRef = util.NewRef[platform.Platform](fakePlatform)
+			s.manager.autoUpdateProgressFunc = func() bool { return true }
+			s.episode = &anime.Episode{ProgressNumber: 2}
+			send := startPlayerEvents(t, s.manager)
+			send(videocore.PlayerEventVideoLoaded, loadedPayload("old"))
+			if tt.loaded {
+				s.manager.loadStream(s)
+				// Reading the file would now fail, which stops the stream
+				require.NoError(t, os.Remove(s.localFile.Path))
+			} else {
+				s.manager.streams.Set("client-1", s)
+				// Sent by a page that was loaded before events had an ID
+				send(videocore.PlayerEventVideoLoadedMetadata, map[string]any{"currentTime": 0, "duration": 100})
+				send(videocore.PlayerEventVideoCompleted, map[string]any{"currentTime": 90, "duration": 100})
+			}
+
+			late := map[string]any{"id": "old", "currentTime": 90, "duration": 100}
+			send(videocore.PlayerEventVideoLoadedMetadata, late)
+			send(videocore.PlayerEventVideoCompleted, late)
+			requireStillRunning(t, s)
+			require.Empty(t, fakePlatform.UpdateEntryProgressCalls())
+
+			if tt.loaded {
+				current := map[string]any{"id": s.playbackInfo.ID, "currentTime": 90, "duration": 100}
+				send(videocore.PlayerEventVideoCompleted, current)
+				require.Eventually(t, func() bool { return len(fakePlatform.UpdateEntryProgressCalls()) == 1 }, 2*time.Second, 5*time.Millisecond)
+				send(videocore.PlayerEventVideoLoadedMetadata, current)
+				requireStopped(t, s)
+			}
+		})
+	}
+}
+
+// blockingWriter blocks when it's sent a line containing match, until released.
+type blockingWriter struct {
+	match            string
+	blocked, release chan struct{}
+}
+
+func (w *blockingWriter) Write(p []byte) (int, error) {
+	if strings.Contains(string(p), w.match) {
+		close(w.blocked)
+		<-w.release
+	}
+	return len(p), nil
+}
+
+func TestClosingThePlayerWhileASeekLooksForSubtitles(t *testing.T) {
+	s := newLocalFileTestStream(t, &fakeTranscodeRequester{undecodable: "AC3"}, "ep.mkv", hlsClient, TranscodeAsNeeded)
+	send := startPlayerEvents(t, s.manager)
+	s.manager.loadStream(s)
+	search := &blockingWriter{match: "Starting new subtitle stream", blocked: make(chan struct{}), release: make(chan struct{})}
+	defer close(search.release)
+	logger := zerolog.New(search)
+	s.logger = &logger
+	s.playbackInfo.MkvMetadata = &mkvparser.Metadata{Cues: []*mkvparser.CueInfo{{Time: 0, Position: 500}}}
+	s.playbackInfo.MkvMetadataParser = mo.Some(mkvparser.NewMetadataParser(strings.NewReader(""), &logger))
+	send(videocore.PlayerEventVideoLoaded, loadedPayload(s.playbackInfo.ID))
+
+	send(videocore.PlayerEventVideoSeeked, map[string]any{"currentTime": 15, "duration": 100})
+	<-search.blocked
+	send(videocore.PlayerEventVideoTerminated, terminatedPayload(s.playbackInfo.ID))
 	requireStopped(t, s)
 }
 

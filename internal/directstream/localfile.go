@@ -149,16 +149,19 @@ func (s *LocalFileStream) LoadPlaybackInfo() (ret *nativeplayer.PlaybackInfo, er
 			parser, ok := s.manager.parserCache.Get(parserKey)
 			if !ok {
 				parser = mkvparser.NewMetadataParser(fr, s.logger)
-				s.manager.parserCache.SetT(parserKey, parser, 2*time.Hour)
 			}
 
 			parseCtx, cancel := context.WithTimeout(context.Background(), mkvparser.DefaultParseTimeout)
 			defer cancel()
 			metadata := parser.GetMetadata(parseCtx)
-			if metadata.Error != nil {
+			// The parser reports no error for some unreadable files, but every video has a track
+			if metadata.Error != nil || len(metadata.Tracks) == 0 {
 				// The player or the transcoder may still read the file, only without its embedded subtitles
 				s.logger.Error().Err(metadata.Error).Msg("directstream(file): Failed to get metadata, playing without it")
+				s.warnClient("This file's built-in subtitles couldn't be read. Play it again to retry.")
 			} else {
+				// A failed parser keeps its error, so only cache a working one
+				s.manager.parserCache.SetT(parserKey, parser, 2*time.Hour)
 				playbackInfo.MkvMetadata = metadata
 				playbackInfo.MkvMetadataParser = mo.Some(parser)
 			}

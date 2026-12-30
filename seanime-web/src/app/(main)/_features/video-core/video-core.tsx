@@ -1419,7 +1419,7 @@ export function VideoCore(props: VideoCoreProps) {
         checkVideoCompleted("seeked")
     }
 
-    const { playEpisode, isGlobalPlaylistActive, hasPreviousEpisode, hasNextEpisode } = useVideoCorePlaylist(onTerminateStream)
+    const { playEpisode, hasPreviousEpisode, hasNextEpisode } = useVideoCorePlaylist(onTerminateStream)
     const playEpisodeRef = React.useRef(playEpisode)
     playEpisodeRef.current = playEpisode
     const handleEnded = (e: React.SyntheticEvent<HTMLVideoElement>) => {
@@ -1428,10 +1428,6 @@ export function VideoCore(props: VideoCoreProps) {
         subtitleManager?.pgsRenderer?.stop()
         onEnded?.()
         if (autoNext && !isWatchPartyParticipant) {
-            if (props.id === "native-player" && isGlobalPlaylistActive) {
-                log.info("Skipping frontend auto next for native global playlist")
-                return
-            }
             // videoRef?.current?.pause()
             playEpisode("next")
         }

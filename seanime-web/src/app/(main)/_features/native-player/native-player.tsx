@@ -33,7 +33,7 @@ import { toast } from "sonner"
 import { useWebsocketMessageListener, useWebsocketSender } from "../../_hooks/handle-websockets"
 import { useSkipData } from "../video-core/_lib/aniskip"
 import { formatHlsFatalErrorMessage, isHlsCodecError } from "./native-player-error"
-import { shouldApplyNativePlayerEvent } from "./native-player-lifecycle"
+import { createReplayGuard, shouldApplyNativePlayerEvent } from "./native-player-lifecycle"
 import { getSubtitleEvents, isSubtitleBatchCurrent } from "./native-player-subtitles"
 import { nativePlayer_stateAtom } from "./native-player.atoms"
 
@@ -55,6 +55,7 @@ export function NativePlayer() {
     const { mutate: reportTorrentPlaybackFailure } = useTorrentstreamPlaybackFailed()
     const { canStreamInBrowser, canConvert, playLocalFileInBrowser } = usePlayLocalFileInBrowser()
     const conversionRetryRef = React.useRef<ConversionRetry | null>(null)
+    const replayGuardRef = React.useRef(createReplayGuard())
     const { setFilePath: setMediastreamFilePath } = useMediastreamCurrentFile()
     const router = useRouter()
 
@@ -186,6 +187,17 @@ export function NativePlayer() {
     useWebsocketMessageListener({
         type: WSEvents.NATIVE_PLAYER,
         onMessage: ({ type, payload }: { type: NativePlayer_ServerEvent, payload: unknown }) => {
+            if (type === "open-and-await" || type === "watch" || type === "error" || type === "abort-open") {
+                const action = replayGuardRef.current.onEvent(type)
+                if (action === "stop") {
+                    const { id, streamType } = payload as NativePlayer_PlaybackInfo
+                    sendTerminated(id, streamType)
+                }
+                if (action !== "apply") {
+                    log.info("Ignoring event of a stream that was closed before it opened", type)
+                    return
+                }
+            }
             switch (type) {
                 // 1. Open and await
                 // The server is loading the stream
@@ -361,9 +373,11 @@ export function NativePlayer() {
             conversionRetryRef.current = retry
             if (retry.playbackId !== lastRetry?.playbackId) {
                 toast.info("This browser can't play this file, converting it...")
+                replayGuardRef.current.request()
                 playLocalFileInBrowser(retry.path, {
                     failedToPlay: true,
                     onError: () => {
+                        replayGuardRef.current.requestFailed()
                         if (!terminatedRef.current) showFatalPlaybackError(reason)
                     },
                 })
@@ -398,6 +412,7 @@ export function NativePlayer() {
         // stream after the user closed it. Re-armed by the next legitimate "open-and-await".
         terminatedRef.current = true
         conversionRetryRef.current = null
+        replayGuardRef.current.playerClosed()
 
         lastPlaybackTypeRef.current = null
         resetSubtitleState("")
@@ -428,6 +443,10 @@ export function NativePlayer() {
             })
         }, 700)
 
+        sendTerminated(playbackId, playbackType)
+    }
+
+    function sendTerminated(playbackId: string, playbackType: string) {
         sendMessage({
             type: WSEvents.VIDEOCORE,
             payload: {

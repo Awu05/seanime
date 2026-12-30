@@ -362,6 +362,7 @@ export function useVideoCoreSetupEvents(id: string,
         }
         log.info("Video completed")
         sendEvent("video-completed", {
+            id: state.playbackInfo?.id || "",
             currentTime: videoElement.currentTime,
             duration: videoElement.duration,
             paused: videoElement.paused,

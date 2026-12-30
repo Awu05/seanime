@@ -936,6 +936,7 @@ func (vc *VideoCore) listenToClientEvents() {
 							Paused:      payload.Paused,
 						})
 						vc.PushEvent(&VideoLoadedMetadataEvent{
+							ReportedId:  payload.ID,
 							CurrentTime: payload.CurrentTime,
 							Duration:    payload.Duration,
 							Paused:      payload.Paused,
@@ -1024,6 +1025,7 @@ func (vc *VideoCore) listenToClientEvents() {
 							vc.playbackStatus.Paused = payload.Paused
 						})
 						vc.PushEvent(&VideoCompletedEvent{
+							ReportedId:  payload.ID,
 							CurrentTime: payload.CurrentTime,
 							Duration:    payload.Duration,
 						})

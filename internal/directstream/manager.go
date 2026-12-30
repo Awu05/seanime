@@ -34,6 +34,7 @@ type (
 		discordPresence            *discordrpc_presence.Presence
 		platformRef                *util.Ref[platform.Platform]
 		refreshAnimeCollectionFunc func()                                      // This function is called to refresh the AniList collection
+		autoUpdateProgressFunc     func() bool                                 // Returns whether completed episodes update the user's progress
 		hmacTokenFunc              func(endpoint string, symbol string) string // Generates HMAC token query param for stream URLs
 
 		nativePlayer *nativeplayer.NativePlayer
@@ -72,7 +73,6 @@ type (
 
 	Settings struct {
 		AutoPlayNextEpisode bool
-		AutoUpdateProgress  bool
 	}
 
 	// TranscodeRequester is an interface for requesting transcode streams.
@@ -97,6 +97,7 @@ type (
 		DiscordPresence            *discordrpc_presence.Presence
 		PlatformRef                *util.Ref[platform.Platform]
 		RefreshAnimeCollectionFunc func()
+		AutoUpdateProgressFunc     func() bool // Returns whether completed episodes update the user's progress
 		IsOfflineRef               *util.Ref[bool]
 		NativePlayer               *nativeplayer.NativePlayer
 		VideoCore                  *videocore.VideoCore
@@ -114,6 +115,7 @@ func NewManager(options NewManagerOptions) *Manager {
 		discordPresence:            options.DiscordPresence,
 		platformRef:                options.PlatformRef,
 		refreshAnimeCollectionFunc: options.RefreshAnimeCollectionFunc,
+		autoUpdateProgressFunc:     options.AutoUpdateProgressFunc,
 		hmacTokenFunc:              options.HMACTokenFunc,
 		isOfflineRef:               options.IsOfflineRef,
 		streams:                    result.NewMap[string, Stream](),

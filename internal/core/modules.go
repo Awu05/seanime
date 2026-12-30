@@ -214,9 +214,10 @@ func (a *App) initModulesOnce() {
 		RefreshAnimeCollectionFunc: func() {
 			_, _ = a.RefreshAnimeCollection(context.Background())
 		},
-		IsOfflineRef: a.IsOfflineRef(),
-		NativePlayer: a.NativePlayer,
-		VideoCore:    a.VideoCore,
+		AutoUpdateProgressFunc: func() bool { return a.autoUpdateProgress("") },
+		IsOfflineRef:           a.IsOfflineRef(),
+		NativePlayer:           a.NativePlayer,
+		VideoCore:              a.VideoCore,
 		HMACTokenFunc: func(endpoint string, symbol string) string {
 			qp, err := a.GetServerPasswordHMACAuth().GenerateQueryParam(endpoint, symbol)
 			if err != nil {
@@ -518,7 +519,6 @@ func (a *App) InitOrRefreshModules(profileID string) {
 			}
 			dsmSettings := &directstream.Settings{
 				AutoPlayNextEpisode: a.Settings.GetLibrary().AutoPlayNextEpisode,
-				AutoUpdateProgress:  a.Settings.GetLibrary().AutoUpdateProgress,
 			}
 
 			a.PlaybackManager.SetMediaPlayerRepository(a.MediaPlayerRepository)

@@ -159,6 +159,7 @@ func (a *App) CreateStreamSession(profileID string) *ProfileStreamSession {
 		DiscordPresence:            a.DiscordPresence,
 		PlatformRef:                platformRef,
 		RefreshAnimeCollectionFunc: refreshAnimeCollection,
+		AutoUpdateProgressFunc:     func() bool { return a.autoUpdateProgress(profileID) },
 		IsOfflineRef:               a.IsOfflineRef(),
 		NativePlayer:               np,
 		VideoCore:                  vc,

@@ -211,6 +211,7 @@ type (
 		AutoNext bool `json:"autoNext"`
 	}
 	clientVideoStatusPayload struct {
+		ID          string  `json:"id"`
 		CurrentTime float64 `json:"currentTime"`
 		Duration    float64 `json:"duration"`
 		Paused      bool    `json:"paused"`
@@ -356,6 +357,8 @@ type (
 	}
 	VideoLoadedMetadataEvent struct {
 		BaseVideoEvent
+		// ReportedId is the playback ID the client sent, see VideoErrorEvent.ReportedId.
+		ReportedId  string  `json:"-"`
 		CurrentTime float64 `json:"currentTime"`
 		Duration    float64 `json:"duration"`
 		Paused      bool    `json:"paused"`
@@ -381,6 +384,8 @@ type (
 	}
 	VideoCompletedEvent struct {
 		BaseVideoEvent
+		// ReportedId is the playback ID the client sent, see VideoErrorEvent.ReportedId.
+		ReportedId  string  `json:"-"`
 		CurrentTime float64 `json:"currentTime"`
 		Duration    float64 `json:"duration"`
 	}

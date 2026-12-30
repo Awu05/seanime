@@ -212,8 +212,8 @@ func (m *Manager) loadStream(stream Stream) {
 }
 
 // handleVideoCompleted pushes an AniList progress update for the given stream, at most once
-// (guarded by BaseStream.updateProgress). On success it also refreshes the app's local AniList
-// collection cache, matching the equivalent external-player path in playbackmanager - without
+// (guarded by BaseStream.updateProgress), unless the user turned that off or already watched the
+// episode. On success it also refreshes the app's local AniList collection cache, matching the equivalent external-player path in playbackmanager - without
 // this, the AniList write can succeed while Seanime's own UI (anything reading the cached
 // collection) never reflects it until some unrelated refresh happens to occur.
 func (m *Manager) handleVideoCompleted(cs Stream) {
@@ -224,6 +224,9 @@ func (m *Manager) handleVideoCompleted(cs Stream) {
 	bs.updateProgress.Do(func() {
 		mediaId := bs.media.GetID()
 		epNum := bs.episode.GetProgressNumber()
+		if !m.shouldUpdateProgress(mediaId, epNum) {
+			return
+		}
 		totalEpisodes := bs.media.GetTotalEpisodeCount()
 
 		if err := bs.manager.platformRef.Get().UpdateEntryProgress(context.Background(), mediaId, epNum, &totalEpisodes); err != nil {
@@ -235,6 +238,27 @@ func (m *Manager) handleVideoCompleted(cs Stream) {
 		}
 		m.Logger.Info().Str("clientId", cs.ClientId()).Msg("directstream: Updated progress on AniList")
 	})
+}
+
+func (m *Manager) shouldUpdateProgress(mediaId int, epNum int) bool {
+	// Specials have no progress number
+	if epNum <= 0 || !m.autoUpdateProgressFunc() {
+		return false
+	}
+	collection, err := m.platformRef.Get().GetAnimeCollection(context.Background(), false)
+	if err != nil {
+		m.Logger.Error().Err(err).Msg("directstream: Not updating progress, failed to get the current one")
+		return false
+	}
+	entry, ok := collection.GetListEntryFromAnimeId(mediaId)
+	return !ok || entry.Progress == nil || *entry.Progress < epNum
+}
+
+// isPlaying reports whether an event about reportedId can be about current, i.e. it's ready to play and
+// wasn't replaced since. An event without an ID is about the current stream.
+func (m *Manager) isPlaying(current Stream, reportedId string) bool {
+	bs, ok := m.getBaseStream(current)
+	return ok && bs.playbackId.Load() != nil && !m.isForPreviousStream(current, reportedId)
 }
 
 // isForPreviousStream reports whether an event about reportedId is about a stream that current replaced.
@@ -253,16 +277,19 @@ func (m *Manager) isForPreviousStream(current Stream, reportedId string) bool {
 // need it: the player's request for the new position starts them (see GetStreamHandler).
 func (m *Manager) handleVideoSeeked(cs Stream, playbackId string, seconds float64) {
 	bs, ok := m.getBaseStream(cs)
-	if !ok || !bs.isTranscoding.Load() || bs.playbackId.Load() == nil || m.isForPreviousStream(cs, playbackId) {
+	if !ok || !bs.isTranscoding.Load() || !m.isPlaying(cs, playbackId) {
 		return
 	}
 	offset := subtitleOffsetAt(bs.playbackInfo.MkvMetadata, seconds, bs.playbackInfo.ContentLength)
 	if offset == 0 {
 		return // Already sent from the start
 	}
-	if err := m.startSubtitlesAt(cs, offset); err != nil {
-		m.Logger.Warn().Err(err).Msg("directstream: Failed to start subtitles at the seek position")
-	}
+	// Finding the position in the file waits for torrent pieces, which must not hold up other player events
+	go func() {
+		if err := m.startSubtitlesAt(cs, offset); err != nil {
+			m.Logger.Warn().Err(err).Msg("directstream: Failed to start subtitles at the seek position")
+		}
+	}()
 }
 
 func (m *Manager) startSubtitlesAt(cs Stream, offset int64) error {
@@ -328,6 +355,10 @@ func (m *Manager) listenToPlayerEvents() {
 
 			switch event := event.(type) {
 			case *videocore.VideoLoadedMetadataEvent:
+				if !m.isPlaying(cs, event.ReportedId) {
+					m.Logger.Debug().Str("clientId", cs.ClientId()).Msg("directstream: Ignoring metadata of a stream that was already replaced")
+					continue
+				}
 				m.Logger.Debug().Str("clientId", cs.ClientId()).Msg("directstream: Video loaded metadata")
 				if err := m.startSubtitlesAt(cs, 0); err != nil {
 					m.Logger.Error().Err(err).Msg("directstream: Failed to create subtitle reader")
@@ -354,6 +385,10 @@ func (m *Manager) listenToPlayerEvents() {
 				cs.Terminate()
 				m.streams.DeleteIfSame(cs.ClientId(), cs)
 			case *videocore.VideoCompletedEvent:
+				if !m.isPlaying(cs, event.ReportedId) {
+					m.Logger.Debug().Str("clientId", cs.ClientId()).Msg("directstream: Ignoring completion of a stream that was already replaced")
+					continue
+				}
 				m.Logger.Debug().Str("clientId", cs.ClientId()).Msg("directstream: Video completed")
 				m.handleVideoCompleted(cs)
 			}
