@@ -58,6 +58,7 @@ import {
 } from "@/app/(main)/_features/video-core/video-core-control-bar"
 import { attemptAutoplay } from "@/app/(main)/_features/video-core/video-core-autoplay"
 import { VideoCoreDrawer } from "@/app/(main)/_features/video-core/video-core-drawer"
+import { useCloseRequest } from "@/app/(main)/_features/video-core/video-core-close-request"
 import { useVideoCoreSetupEvents } from "@/app/(main)/_features/video-core/video-core-events"
 import { vc_fullscreenManager, VideoCoreFullscreenManager } from "@/app/(main)/_features/video-core/video-core-fullscreen"
 import {
@@ -880,6 +881,8 @@ export function VideoCore(props: VideoCoreProps) {
         _onTerminateStream?.()
         dispatchTerminatedEvent()
     }
+
+    useCloseRequest(state.active && !inline, onTerminateStream)
 
     // measure video element size using a throttled ResizeObserver
     const videoResizeObserverRef = React.useRef<ResizeObserver | null>(null)

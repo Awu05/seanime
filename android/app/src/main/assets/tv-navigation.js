@@ -9,7 +9,8 @@
 //
 // window.__seanimeTv.back() is called by the app on the Back button: it closes
 // an open dialog/menu, leaves the player controls or shrinks the player to the
-// mini player, and returns true if it did.
+// mini player, and returns true if it did. Pressed twice quickly, it closes the
+// player and stops the stream.
 (function () {
     if (window.__seanimeTv) return
 
@@ -355,14 +356,48 @@
         }))
     }
 
+    // Asks the web player to close (see video-core-close-request.ts). Returns whether one was open.
+    function closePlayer() {
+        return !window.dispatchEvent(new CustomEvent("seanime:close-player", { cancelable: true }))
+    }
+
+    // The full-size player while it has no video, i.e. it's loading or shows an error.
+    function playerCoversScreen() {
+        var drawer = document.querySelector(PLAYER_DRAWER)
+        if (!drawer) return false
+        var r = drawer.getBoundingClientRect()
+        return r.width * r.height > window.innerWidth * window.innerHeight * 0.5
+    }
+
+    // Whether the mini player is open with no page to go back to. Back would then leave the app,
+    // before a second press could close the player.
+    function backWouldLeaveMiniPlayer() {
+        return !!document.querySelector(PLAYER_DRAWER) && !!window.navigation && !window.navigation.canGoBack
+    }
+
+    var DOUBLE_BACK_MS = 800
+    var lastBackAt = 0
+
     window.__seanimeTv = {
         back: function () {
+            // Closing menus with quick presses must not close the player behind them.
             if (scope()) {
+                lastBackAt = 0
                 escape()
                 return true
             }
+
+            var now = Date.now()
+            var isDouble = now - lastBackAt < DOUBLE_BACK_MS
+            lastBackAt = isDouble ? 0 : now
+            if (isDouble && closePlayer()) return true
+
             var video = playerVideo()
-            if (!video) return false
+            if (!video) {
+                if (!playerCoversScreen()) return backWouldLeaveMiniPlayer()
+                escape()
+                return true
+            }
             var player = playerRoot(video)
             if (inControls(player)) {
                 clearFocus()
@@ -374,7 +409,7 @@
                 escape()
                 return true
             }
-            return false
+            return backWouldLeaveMiniPlayer()
         },
     }
 })()
