@@ -79,6 +79,10 @@ func (h Head) isDeleted() bool {
 	return h.end == DeletedHead.end
 }
 
+// encoderQuitTimeout is how long a stopped encoder gets to quit on its own before it's killed.
+// It can't quit while it's blocked reading its input, e.g. from an unreachable network drive.
+var encoderQuitTimeout = 5 * time.Second
+
 var streamLogger = util.NewLogger()
 
 func NewStream(
@@ -578,16 +582,25 @@ func (ts *Stream) run(start int32) error {
 		}
 	}(stdin)
 
+	exited := make(chan struct{})
+
 	// Listen for kill signal
 	go func(stdin io.WriteCloser) {
 		<-ctx.Done()
 		_, _ = stdin.Write([]byte("q"))
 		_ = stdin.Close()
+		select {
+		case <-exited:
+		case <-time.After(encoderQuitTimeout):
+			streamLogger.Warn().Int("eid", encoderId).Msg("transcoder: ffmpeg didn't quit, killing it")
+			_ = cmd.Process.Kill()
+		}
 	}(stdin)
 
 	// Listen for process termination
 	go func() {
 		err := cmd.Wait()
+		close(exited)
 		cancel()
 		var exitErr *exec.ExitError
 		// Check if hardware acceleration was attempted and if stderr indicates a failure to use it

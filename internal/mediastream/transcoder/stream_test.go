@@ -5,16 +5,22 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"seanime/internal/mediastream/videofile"
 	"seanime/internal/util"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/require"
 )
 
 const fakeFfmpegEnv = "SEANIME_TEST_FAKE_FFMPEG"
+
+// stuckFfmpegEnv makes the fake ffmpeg ignore requests to quit.
+const stuckFfmpegEnv = "SEANIME_TEST_STUCK_FFMPEG"
 
 // TestMain lets the test binary stand in for ffmpeg.
 func TestMain(m *testing.M) {
@@ -40,7 +46,9 @@ func runFakeFfmpeg() {
 	quit := make(chan struct{})
 	go func() {
 		_, _ = os.Stdin.Read(make([]byte, 1))
-		close(quit)
+		if os.Getenv(stuckFfmpegEnv) == "" {
+			close(quit)
+		}
 	}()
 	for ; ; segment++ {
 		select {
@@ -102,6 +110,45 @@ func TestStreamEncodesAgainAfterBeingKilled(t *testing.T) {
 
 	requireSegment(t, as, 150)
 	requireSegment(t, as, 152)
+}
+
+func TestEncoderThatDoesNotQuitIsKilled(t *testing.T) {
+	previousTimeout := encoderQuitTimeout
+	encoderQuitTimeout = 100 * time.Millisecond
+	t.Setenv(stuckFfmpegEnv, "1")
+	as := newFakeAudioStream(t)
+	var logs syncBuffer
+	previousLogger := streamLogger
+	logger := zerolog.New(&logs)
+	streamLogger = &logger
+	t.Cleanup(func() {
+		encoderQuitTimeout = previousTimeout
+		streamLogger = previousLogger
+	})
+
+	requireSegment(t, as, 0)
+	as.Kill()
+
+	require.Eventually(t, func() bool {
+		return strings.Contains(logs.String(), "ffmpeg process failed") || strings.Contains(logs.String(), "ffmpeg process was terminated")
+	}, 3*time.Second, 10*time.Millisecond, "the process is still running")
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func TestKillingOneEncoderKeepsTheOthers(t *testing.T) {
