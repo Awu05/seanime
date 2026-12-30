@@ -2,6 +2,7 @@ package transcoder
 
 import (
 	"bufio"
+	"io"
 	"path/filepath"
 	"seanime/internal/mediastream/videofile"
 	"seanime/internal/util"
@@ -122,7 +123,14 @@ func getKeyframes(ffprobePath string, path string, kf *Keyframe, hash string, lo
 		return err
 	}
 
-	scanner := bufio.NewScanner(stdout)
+	return kf.read(stdout, func() ([]float64, error) {
+		return getDummyKeyframes(ffprobePath, path, hash)
+	})
+}
+
+// read adds the keyframes from ffprobe's packet list, or the ones from getDummy if the video has less than 2.
+func (kf *Keyframe) read(packets io.Reader, getDummy func() ([]float64, error)) error {
+	scanner := bufio.NewScanner(packets)
 
 	ret := make([]float64, 0, 1000)
 	max := 100
@@ -182,8 +190,8 @@ func getKeyframes(ffprobePath string, path string, kf *Keyframe, hash string, lo
 	}
 
 	// If there is less than 2 (i.e. equals 0 or 1 (it happens for audio files with poster))
-	if len(ret) < 2 {
-		dummy, err := getDummyKeyframes(ffprobePath, path, hash)
+	if done == 0 && len(ret) < 2 {
+		dummy, err := getDummy()
 		if err != nil {
 			return err
 		}
