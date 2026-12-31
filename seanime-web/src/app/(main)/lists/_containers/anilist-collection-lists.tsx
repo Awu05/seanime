@@ -7,6 +7,7 @@ import {
     __myLists_selectedTypeAtom,
     __myListsSearch_paramsAtom,
     __myListsSearch_paramsInputAtom,
+    MYLISTS_DEFAULT_PARAMS,
     useHandleUserAnilistLists,
 } from "@/app/(main)/lists/_lib/handle-user-anilist-lists"
 import {
@@ -58,11 +59,17 @@ export function AnilistCollectionLists() {
         completedList,
         droppedList,
         customLists,
-    } = useHandleUserAnilistLists(debouncedSearchInput)
+    } = useHandleUserAnilistLists(debouncedSearchInput, undefined, { hasAdultToggle: true })
 
     const { data: stats, isLoading: statsLoading } = useGetAniListStats(!!serverStatus?.user && !serverStatus?.user?.isSimulated)
 
-    const setParams = useSetAtom(__myListsSearch_paramsAtom)
+    const setParams = useSetAtom(__myListsSearch_paramsInputAtom)
+
+    function changePageType(type: typeof pageType) {
+        if (type === pageType) return
+        setPageType(type)
+        setParams(MYLISTS_DEFAULT_PARAMS)
+    }
 
     // useMount(() => {
     //     setParams({
@@ -87,16 +94,16 @@ export function AnilistCollectionLists() {
                     triggerClass="px-4 py-2 h-full rounded-full"
                     pillClass="rounded-full border-transparent"
                     items={[
-                        { name: "Anime", isCurrent: pageType === "anime", onClick: () => setPageType("anime") },
+                        { name: "Anime", isCurrent: pageType === "anime", onClick: () => changePageType("anime") },
                         ...[serverStatus?.settings?.library?.enableManga && {
                             name: "Manga",
                             isCurrent: pageType === "manga",
-                            onClick: () => setPageType("manga"),
+                            onClick: () => changePageType("manga"),
                         }],
                         ...[!serverStatus?.user?.isSimulated && {
                             name: "Stats",
                             isCurrent: pageType === "stats",
-                            onClick: () => setPageType("stats"),
+                            onClick: () => changePageType("stats"),
                         }],
                     ].filter(Boolean)}
                 />

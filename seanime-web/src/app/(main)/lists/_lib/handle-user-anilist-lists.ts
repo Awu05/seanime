@@ -21,7 +21,11 @@ export const __myListsSearch_paramsInputAtom = atomWithImmer<CollectionParams<"a
 
 export const __myLists_selectedTypeAtom = atomWithImmer<"anime" | "manga" | "stats">("anime")
 
-export function useHandleUserAnilistLists(debouncedSearchInput: string, type?: "anime" | "manga") {
+export function useHandleUserAnilistLists(
+    debouncedSearchInput: string,
+    type?: "anime" | "manga",
+    { hasAdultToggle }: { hasAdultToggle: boolean } = { hasAdultToggle: false },
+) {
 
     const serverStatus = useServerStatus()
     const [selectedType, setSelectedType] = useAtom(__myLists_selectedTypeAtom)
@@ -48,6 +52,8 @@ export function useHandleUserAnilistLists(debouncedSearchInput: string, type?: "
     const [params, _setParams] = useAtom(__myListsSearch_paramsAtom)
     const [debouncedParams] = useDebounce(params, 500)
 
+    const showAdultContent = !!serverStatus?.settings?.anilist?.enableAdultContent && (!hasAdultToggle || params.isAdult)
+
     React.useLayoutEffect(() => {
         if (selectedType === "manga" && !serverStatus?.settings?.library?.enableManga) {
             setSelectedType("anime")
@@ -65,7 +71,7 @@ export function useHandleUserAnilistLists(debouncedSearchInput: string, type?: "
                 selectedType as CollectionType,
                 obj?.entries,
                 params,
-                serverStatus?.settings?.anilist?.enableAdultContent,
+                showAdultContent,
                 mediaTagMap,
             )
             return {
@@ -75,7 +81,7 @@ export function useHandleUserAnilistLists(debouncedSearchInput: string, type?: "
                 entries: arr,
             }
         }).filter(Boolean) ?? []
-    }, [lists, debouncedParams, mediaTagMap, selectedType, serverStatus?.settings?.anilist?.enableAdultContent])
+    }, [lists, debouncedParams, mediaTagMap, selectedType, showAdultContent])
 
     const filteredLists: AL_AnimeCollection_MediaListCollection_Lists[] = React.useMemo(() => {
         return _filteredLists?.map(obj => {
