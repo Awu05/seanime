@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.31
+
+- ⚡️ Downloads: Starting a torrent download or adding a torrent to a debrid service no longer takes you to the torrent list or debrid page. You stay on the page you were on
+- ⚠️ Android: Since v4.8.29 the app is signed with a new key. If you have v4.8.28 or older, uninstall it and install the app from this release, then enter your server address again. Until then it shows "Update failed" when it starts
+
 ## v4.8.30
 
 - ⚡️ Video player: The settings button (playback speed, Skip OP/ED, Auto Next...) is now a gear on desktop instead of a small arrow
