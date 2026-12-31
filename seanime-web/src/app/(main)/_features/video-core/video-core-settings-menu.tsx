@@ -47,7 +47,7 @@ import React, { useState } from "react"
 import { HiFastForward } from "react-icons/hi"
 import { ImFileText } from "react-icons/im"
 import { IoCaretForwardCircleOutline } from "react-icons/io5"
-import { LuChevronUp, LuHeading, LuPaintbrush, LuPalette, LuSettings, LuSettings2, LuSparkles, LuTvMinimalPlay } from "react-icons/lu"
+import { LuHeading, LuPaintbrush, LuPalette, LuSettings, LuSettings2, LuSparkles, LuTvMinimalPlay } from "react-icons/lu"
 import { MdOutlineAccessTime, MdOutlineSubtitles, MdSpeed } from "react-icons/md"
 import { RiShadowLine } from "react-icons/ri"
 import { TbArrowForwardUp } from "react-icons/tb"
@@ -331,7 +331,7 @@ export function VideoCoreSettingsMenu() {
                 name="settings"
                 trigger={<VideoCoreControlButtonIcon
                     icons={[
-                        ["default", isMobile ? LuSettings : LuChevronUp],
+                        ["default", LuSettings],
                     ]}
                     state="default"
                     className={isMobile ? "text-xl" : ""}
