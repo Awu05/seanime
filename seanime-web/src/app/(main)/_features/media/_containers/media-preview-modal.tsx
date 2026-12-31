@@ -90,6 +90,12 @@ export function MediaPreviewModal(props: AnimePreviewModalProps) {
             <Modal
                 open={!!info}
                 onOpenChange={v => !v && closePreview()}
+                // Also reached with the Back button on Android TV
+                onEscapeKeyDown={e => {
+                    if (!canGoBack) return
+                    e.preventDefault()
+                    goBack()
+                }}
                 contentClass="max-w-7xl relative bg-[--background]"
                 overlayClass="bg-gray-800/80"
                 hideCloseButton

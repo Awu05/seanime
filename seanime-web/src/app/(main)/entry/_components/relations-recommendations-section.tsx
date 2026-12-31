@@ -12,7 +12,7 @@ type RelationsRecommendationsSectionProps = {
     loading?: boolean
     containerRef?: React.RefObject<HTMLElement | null>
     maxCol?: number
-    // Replaces the links to the entry pages
+    // Called instead of going to the entry page
     onMediaClick?: (mediaId: number, type: "anime" | "manga") => void
 }
 
@@ -61,7 +61,7 @@ export function RelationsRecommendationsSection(props: RelationsRecommendationsS
                                     className="font-semibold text-white bg-gray-950 z-[-1] absolute right-0 w-fit px-4 py-1.5 text-center !bg-opacity-90 text-sm lg:text-base rounded-none rounded-bl-lg"
                                 >Manga</p>}
                                 type="manga"
-                                onClick={onMediaClick ? () => onMediaClick(sourceManga.id, "manga") : undefined}
+                                onNavigate={onMediaClick ? () => onMediaClick(sourceManga.id, "manga") : undefined}
                             /></div>}
                         {relations.slice(0, 4).map(edge => {
                             return <div key={edge.node?.id} className="col-span-1">
@@ -75,7 +75,7 @@ export function RelationsRecommendationsSection(props: RelationsRecommendationsS
                                     showLibraryBadge
                                     showTrailer
                                     type="anime"
-                                    onClick={onMediaClick ? () => onMediaClick(edge.node!.id, "anime") : undefined}
+                                    onNavigate={onMediaClick ? () => onMediaClick(edge.node!.id, "anime") : undefined}
                                 />
                             </div>
                         })}
@@ -92,7 +92,7 @@ export function RelationsRecommendationsSection(props: RelationsRecommendationsS
                                 showLibraryBadge
                                 showTrailer
                                 type="anime"
-                                onClick={onMediaClick ? () => onMediaClick(media.id, "anime") : undefined}
+                                onNavigate={onMediaClick ? () => onMediaClick(media.id, "anime") : undefined}
                             />
                         </div>
                     })}

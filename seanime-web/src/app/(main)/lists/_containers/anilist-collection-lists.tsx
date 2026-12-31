@@ -27,7 +27,7 @@ import { Switch } from "@/components/ui/switch"
 import { StaticTabs } from "@/components/ui/tabs"
 import { TextInput } from "@/components/ui/text-input"
 import { useDebounce } from "@/hooks/use-debounce"
-import { COLLECTION_SORTING_OPTIONS } from "@/lib/helpers/filtering"
+import { COLLECTION_SORTING_OPTIONS, setAdultFilter } from "@/lib/helpers/filtering"
 import { getYear } from "date-fns"
 import { atom } from "jotai"
 import { useAtom, useAtomValue, useSetAtom } from "jotai/react"
@@ -396,7 +396,7 @@ export function SearchOptions({
                 label="Adult"
                 value={params.isAdult}
                 onValueChange={v => setParams(draft => {
-                    draft.isAdult = v
+                    setAdultFilter(draft, v)
                     return
                 })}
                 fieldLabelClass="hidden"

@@ -5,7 +5,7 @@ import { createElement, ReactElement } from "react"
 import { renderToString } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-type CardProps = { media: { id: number }, type: string, onClick?: () => void }
+type CardProps = { media: { id: number }, type: string, onNavigate?: () => void }
 
 const cards = vi.hoisted(() => [] as CardProps[])
 
@@ -43,7 +43,7 @@ const mangaDetails = {
 function clicksFor(render: (onMediaClick?: (id: number, type: string) => void) => ReactElement) {
     const clicks: unknown[][] = []
     renderToString(render((...args) => clicks.push(args)))
-    cards.forEach(card => card.onClick?.())
+    cards.forEach(card => card.onNavigate?.())
     return clicks
 }
 
@@ -68,6 +68,6 @@ describe("related titles", () => {
         renderToString(createElement(RelationsRecommendationsSection, { entry: {} as Anime_Entry, details: animeDetails }))
         renderToString(createElement(MangaRecommendations, { entry: {} as Manga_Entry, details: mangaDetails }))
         expect(cards).toHaveLength(5)
-        expect(cards.every(card => card.onClick === undefined)).toBe(true)
+        expect(cards.every(card => card.onNavigate === undefined)).toBe(true)
     })
 })
