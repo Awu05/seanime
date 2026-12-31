@@ -78,6 +78,8 @@ type MediaEntryCardProps<T extends "anime" | "manga"> = {
     hideUnseenCountBadge?: boolean
     hideAnilistEntryEditButton?: boolean
     onClick?: () => void
+    // Handles plain clicks on the card, which stays a link to the entry page
+    onNavigate?: () => void
     hideReleasingBadge?: boolean
     // Adds a preview button to the hover popup, for lists the user shouldn't have to leave to see details.
     showPreviewButton?: boolean
@@ -127,6 +129,7 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
         hideUnseenCountBadge = false,
         hideAnilistEntryEditButton = false,
         onClick,
+        onNavigate,
         hideReleasingBadge = false,
         showPreviewButton = false,
     } = props
@@ -196,6 +199,14 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
     const link = React.useMemo(() => {
         return type === "anime" ? ANIME_LINK : MANGA_LINK
     }, [ANIME_LINK, MANGA_LINK, type])
+
+    const cardLink = onClick ? undefined : link
+    const handleCardClick = onClick ?? (onNavigate && ((e: React.MouseEvent) => {
+        // Let the browser open new tabs and windows
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        onNavigate()
+    }))
 
     const shouldWarmCollectionEntryOnViewport = !!collectionEntry || !!animeListDataFromCollection
     const shouldBypassPreloadBudget = !!collectionEntry || !!animeListDataFromCollection || !!_listData
@@ -342,11 +353,11 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
                                 bannerImage={media.bannerImage || media.coverImage?.extraLarge}
                                 isAdult={media.isAdult}
                                 blurAdultContent={serverStatus?.settings?.anilist?.blurAdultContent}
-                                link={link}
+                                link={cardLink}
                                 bypassEntryPreloadBudget={shouldBypassPreloadBudget}
                                 listStatus={listData?.status}
                                 status={media.status}
-                                onClick={onClick}
+                                onClick={handleCardClick}
                             />
 
                             <MediaEntryCardHoverPopupTitleSection
@@ -355,9 +366,9 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
                                 year={(media as AL_BaseAnime).seasonYear ?? media.startDate?.year}
                                 season={media.season}
                                 format={media.format}
-                                link={link}
+                                link={cardLink}
                                 bypassEntryPreloadBudget={shouldBypassPreloadBudget}
-                                onClick={onClick}
+                                onClick={handleCardClick}
                                 // onHover={() => setHoveringTitle(true)}
                                 // onHoverLeave={() => setHoveringTitle(false)}
                             />
@@ -452,7 +463,7 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
 
 
             <MediaEntryCardBody
-                link={link}
+                link={cardLink}
                 bypassEntryPreloadBudget={shouldBypassPreloadBudget}
                 warmEntryOnViewport={shouldWarmCollectionEntryOnViewport}
                 type={type}
@@ -468,7 +479,7 @@ export function MediaEntryCard<T extends "anime" | "manga">(props: MediaEntryCar
                 isAdult={media.isAdult}
                 showLibraryBadge={showLibraryBadge}
                 blurAdultContent={serverStatus?.settings?.anilist?.blurAdultContent}
-                onClick={onClick}
+                onClick={handleCardClick}
                 hideReleasingBadge={hideReleasingBadge}
             >
                 {mediaIsAdult && (

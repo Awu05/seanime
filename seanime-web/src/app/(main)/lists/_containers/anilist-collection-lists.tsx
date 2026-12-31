@@ -7,6 +7,7 @@ import {
     __myLists_selectedTypeAtom,
     __myListsSearch_paramsAtom,
     __myListsSearch_paramsInputAtom,
+    MYLISTS_DEFAULT_PARAMS,
     useHandleUserAnilistLists,
 } from "@/app/(main)/lists/_lib/handle-user-anilist-lists"
 import {
@@ -26,7 +27,7 @@ import { Switch } from "@/components/ui/switch"
 import { StaticTabs } from "@/components/ui/tabs"
 import { TextInput } from "@/components/ui/text-input"
 import { useDebounce } from "@/hooks/use-debounce"
-import { COLLECTION_SORTING_OPTIONS } from "@/lib/helpers/filtering"
+import { COLLECTION_SORTING_OPTIONS, setAdultFilter } from "@/lib/helpers/filtering"
 import { getYear } from "date-fns"
 import { atom } from "jotai"
 import { useAtom, useAtomValue, useSetAtom } from "jotai/react"
@@ -58,11 +59,17 @@ export function AnilistCollectionLists() {
         completedList,
         droppedList,
         customLists,
-    } = useHandleUserAnilistLists(debouncedSearchInput)
+    } = useHandleUserAnilistLists(debouncedSearchInput, undefined, { hasAdultToggle: true })
 
     const { data: stats, isLoading: statsLoading } = useGetAniListStats(!!serverStatus?.user && !serverStatus?.user?.isSimulated)
 
-    const setParams = useSetAtom(__myListsSearch_paramsAtom)
+    const setParams = useSetAtom(__myListsSearch_paramsInputAtom)
+
+    function changePageType(type: typeof pageType) {
+        if (type === pageType) return
+        setPageType(type)
+        setParams(MYLISTS_DEFAULT_PARAMS)
+    }
 
     // useMount(() => {
     //     setParams({
@@ -87,16 +94,16 @@ export function AnilistCollectionLists() {
                     triggerClass="px-4 py-2 h-full rounded-full"
                     pillClass="rounded-full border-transparent"
                     items={[
-                        { name: "Anime", isCurrent: pageType === "anime", onClick: () => setPageType("anime") },
+                        { name: "Anime", isCurrent: pageType === "anime", onClick: () => changePageType("anime") },
                         ...[serverStatus?.settings?.library?.enableManga && {
                             name: "Manga",
                             isCurrent: pageType === "manga",
-                            onClick: () => setPageType("manga"),
+                            onClick: () => changePageType("manga"),
                         }],
                         ...[!serverStatus?.user?.isSimulated && {
                             name: "Stats",
                             isCurrent: pageType === "stats",
-                            onClick: () => setPageType("stats"),
+                            onClick: () => changePageType("stats"),
                         }],
                     ].filter(Boolean)}
                 />
@@ -389,7 +396,7 @@ export function SearchOptions({
                 label="Adult"
                 value={params.isAdult}
                 onValueChange={v => setParams(draft => {
-                    draft.isAdult = v
+                    setAdultFilter(draft, v)
                     return
                 })}
                 fieldLabelClass="hidden"

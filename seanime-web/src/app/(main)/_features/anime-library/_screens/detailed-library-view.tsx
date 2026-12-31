@@ -30,7 +30,7 @@ import { Switch } from "@/components/ui/switch"
 import { StaticTabs } from "@/components/ui/tabs"
 import { TextInput } from "@/components/ui/text-input"
 import { useDebounce } from "@/hooks/use-debounce"
-import { ANIME_COLLECTION_SORTING_OPTIONS } from "@/lib/helpers/filtering"
+import { ANIME_COLLECTION_SORTING_OPTIONS, setAdultFilter } from "@/lib/helpers/filtering"
 import { getLibraryCollectionTitle } from "@/lib/server/utils"
 import { useThemeSettings } from "@/lib/theme/theme-hooks"
 import { getYear } from "date-fns"
@@ -427,7 +427,7 @@ export function SearchOptions() {
                         label="Adult"
                         value={params.isAdult}
                         onValueChange={v => setParams(draft => {
-                            draft.isAdult = v
+                            setAdultFilter(draft, v)
                             return
                         })}
                         fieldLabelClass="hidden"

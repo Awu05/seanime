@@ -308,14 +308,14 @@ export function MediaEntryCardHoverPopupFooter(props: MediaEntryCardHoverPopupFo
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 type MediaEntryCardHoverPopupTitleSectionProps = {
-    link: string
+    link: string | undefined
     bypassEntryPreloadBudget?: boolean
     title: string
     allTitles?: AL_BaseAnime_Title | AL_BaseManga_Title | undefined
     season?: string
     year?: number
     format?: string
-    onClick?: () => void
+    onClick?: React.MouseEventHandler
     onHover?: () => void
     onHoverLeave?: () => void
 }
@@ -349,7 +349,7 @@ export function MediaEntryCardHoverPopupTitleSection(props: MediaEntryCardHoverP
                 onMouseLeave={onHoverLeave}
             >
                 <SeaLink
-                    href={!onClick ? link : undefined}
+                    href={link}
                     bypassEntryPreloadBudget={bypassEntryPreloadBudget}
                     className="block text-center text-pretty font-medium text-sm lg:text-base px-2 leading-none line-clamp-2 hover:text-brand-100"
                     onClick={onClick}
@@ -410,7 +410,7 @@ export function AnimeEntryCardNextAiring(props: AnimeEntryCardNextAiringProps) {
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 type MediaEntryCardBodyProps = {
-    link: string
+    link: string | undefined
     bypassEntryPreloadBudget?: boolean
     warmEntryOnViewport?: boolean
     type: "anime" | "manga"
@@ -427,7 +427,7 @@ type MediaEntryCardBodyProps = {
     showLibraryBadge?: boolean
     children?: React.ReactNode
     blurAdultContent?: boolean
-    onClick?: () => void
+    onClick?: React.MouseEventHandler
     hideReleasingBadge?: boolean
 }
 
@@ -461,7 +461,7 @@ export function MediaEntryCardBody(props: MediaEntryCardBodyProps) {
     return (
         <>
             <SeaLink
-                href={!onClick ? link : undefined}
+                href={link}
                 bypassEntryPreloadBudget={bypassEntryPreloadBudget}
                 warmEntryOnViewport={warmEntryOnViewport}
                 onClick={onClick}
@@ -602,14 +602,14 @@ export const MediaEntryCardHoverPopupBanner = memo(({
     bannerImage?: string
     showProgressBar: boolean
     showTrailer?: boolean
-    link: string
+    link: string | undefined
     bypassEntryPreloadBudget?: boolean
     disableAnimeCardTrailers?: boolean
     blurAdultContent?: boolean
     isAdult?: boolean
     listStatus?: AL_MediaListStatus
     status?: AL_MediaStatus
-    onClick?: () => void
+    onClick?: React.MouseEventHandler
 }) => {
 
     const [trailerLoaded, setTrailerLoaded] = React.useState(false)
@@ -625,7 +625,7 @@ export const MediaEntryCardHoverPopupBanner = memo(({
 
     return <SeaLink
         tabIndex={-1}
-        href={!onClick ? link : undefined}
+        href={link}
         bypassEntryPreloadBudget={bypassEntryPreloadBudget}
         onClick={onClick}
         data-media-entry-card-hover-popup-banner-link

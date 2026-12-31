@@ -41,6 +41,8 @@ export function useHandleDetailedLibraryCollection({ enabled = true }: { enabled
 
     const debouncedSearchInput = useAtomValue(__library_debouncedSearchInputAtom)
 
+    const showAdultContent = !!serverStatus?.settings?.anilist?.enableAdultContent && paramsToDebounce.isAdult
+
     React.useLayoutEffect(() => {
         let _params = { ...paramsToDebounce }
         _params.sorting = animeLibraryCollectionDefaultSorting as any
@@ -58,7 +60,7 @@ export function useHandleDetailedLibraryCollection({ enabled = true }: { enabled
             if (!obj) return obj
             const arr = filterAnimeCollectionEntries(obj.entries,
                 paramsToDebounce,
-                serverStatus?.settings?.anilist?.enableAdultContent,
+                showAdultContent,
                 data.continueWatchingList,
                 watchHistory,
                 animeTagMap)
@@ -75,7 +77,7 @@ export function useHandleDetailedLibraryCollection({ enabled = true }: { enabled
             _lists.find(n => n.type === "COMPLETED"),
             _lists.find(n => n.type === "DROPPED"),
         ].filter(Boolean)
-    }, [animeTagMap, data, debouncedParams, serverStatus?.settings?.anilist?.enableAdultContent, watchHistory])
+    }, [animeTagMap, data, debouncedParams, showAdultContent, watchHistory])
 
     const filteredCollection: Anime_LibraryCollectionList[] = React.useMemo(() => {
         return _filteredCollection.map(obj => {
@@ -96,11 +98,11 @@ export function useHandleDetailedLibraryCollection({ enabled = true }: { enabled
 
         return filterAnimeCollectionEntries(entries,
             paramsToDebounce,
-            serverStatus?.settings?.anilist?.enableAdultContent,
+            showAdultContent,
             data.continueWatchingList,
             watchHistory,
             animeTagMap)
-    }, [animeTagMap, data, debouncedParams, serverStatus?.settings?.anilist?.enableAdultContent, watchHistory])
+    }, [animeTagMap, data, debouncedParams, showAdultContent, watchHistory])
 
     const filteredEntries: Anime_LibraryCollectionEntry[] = React.useMemo(() => {
         return filterEntriesByTitle(_filteredEntries, debouncedSearchInput)

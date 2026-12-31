@@ -10,6 +10,8 @@ type MangaRecommendationsProps = {
     details: Nullish<AL_MangaDetailsById_Media>
     loading?: boolean
     maxCol?: number
+    // Called instead of going to the entry page
+    onMediaClick?: (mediaId: number, type: "anime" | "manga") => void
 }
 
 export function MangaRecommendations(props: MangaRecommendationsProps) {
@@ -19,6 +21,7 @@ export function MangaRecommendations(props: MangaRecommendationsProps) {
         details,
         loading,
         maxCol,
+        onMediaClick,
         ...rest
     } = props
 
@@ -48,6 +51,7 @@ export function MangaRecommendations(props: MangaRecommendationsProps) {
                                         className="font-semibold text-white bg-gray-950 z-[-1] absolute right-0 w-fit px-4 py-1.5 text-center !bg-opacity-90 text-sm lg:text-base rounded-none rounded-bl-lg"
                                     >{capitalize(edge.relationType || "").replace("_", " ")}{edge?.node?.format === "MOVIE" ? " (Movie)" : ""}</p>}
                                     type="anime"
+                                    onNavigate={onMediaClick ? () => onMediaClick(edge.node!.id, "anime") : undefined}
                                 />
                             </div>
                         })}
@@ -62,6 +66,7 @@ export function MangaRecommendations(props: MangaRecommendationsProps) {
                             <MediaEntryCard
                                 media={media!}
                                 type="manga"
+                                onNavigate={onMediaClick ? () => onMediaClick(media.id, "manga") : undefined}
                             />
                         </div>
                     })}

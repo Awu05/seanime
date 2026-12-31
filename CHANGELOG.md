@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.32
+
+- ⚡️ Preview: Clicking a related or recommended title in the preview popup opens it in the same popup instead of leaving the page. The back button goes through every title you opened, and so do Escape and the Back button on Android TV
+- 🦺 Library, My Lists: Adult titles are hidden unless the "Adult" filter is on. Turning the filter off used to do nothing
+- 🦺 My Lists: Switching between Anime, Manga and Stats resets the filter controls along with the filters
+- ⚠️ Android: Since v4.8.29 the app is signed with a new key. If you have v4.8.28 or older, uninstall it and install the app from this release, then enter your server address again. Until then it shows "Update failed" when it starts
+
 ## v4.8.31
 
 - ⚡️ Downloads: Starting a torrent download or adding a torrent to a debrid service no longer takes you to the torrent list or debrid page. You stay on the page you were on

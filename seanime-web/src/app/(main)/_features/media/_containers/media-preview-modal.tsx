@@ -10,6 +10,13 @@ import {
     MediaEntryGenresList,
 } from "@/app/(main)/_features/media/_components/media-entry-metadata-components"
 import { MediaPageHeaderEntryDetails } from "@/app/(main)/_features/media/_components/media-page-header-components"
+import {
+    canGoBackInMediaPreviewAtom,
+    closeMediaPreviewAtom,
+    currentMediaPreviewAtom,
+    goBackInMediaPreviewAtom,
+    openMediaPreviewAtom,
+} from "@/app/(main)/_features/media/_lib/media-preview.atoms"
 import { useHasDebridService, useHasTorrentProvider, useServerStatus } from "@/app/(main)/_hooks/use-server-status"
 import { RelationsRecommendationsSection } from "@/app/(main)/entry/_components/relations-recommendations-section"
 import { EpisodeSection } from "@/app/(main)/entry/_containers/episode-list/episode-section"
@@ -33,10 +40,8 @@ import { getImageUrl } from "@/lib/server/assets"
 import { TORRENT_CLIENT } from "@/lib/server/settings"
 import { isCustomSource } from "@/lib/server/utils"
 import { ThemeMediaPageBannerSize, ThemeMediaPageInfoBoxSize, useThemeSettings } from "@/lib/theme/theme-hooks"
-import { usePrevious } from "@uidotdev/usehooks"
-import { atom } from "jotai"
 import { ScopeProvider } from "jotai-scope"
-import { useAtom, useSetAtom } from "jotai/react"
+import { useAtomValue, useSetAtom } from "jotai/react"
 import React from "react"
 import { BiX } from "react-icons/bi"
 import { GoArrowLeft } from "react-icons/go"
@@ -46,13 +51,11 @@ type AnimePreviewModalProps = {
     children?: React.ReactNode
 }
 
-const __mediaPreview_mediaIdAtom = atom<{ mediaId: number, type: "anime" | "manga" } | undefined>(undefined)
-
 export function useMediaPreviewModal() {
-    const setInfo = useSetAtom(__mediaPreview_mediaIdAtom)
+    const openPreview = useSetAtom(openMediaPreviewAtom)
     return {
         setPreviewModalMediaId: (mediaId: number, type: "anime" | "manga") => {
-            setInfo({ mediaId, type })
+            openPreview({ mediaId, type })
         },
     }
 }
@@ -64,43 +67,56 @@ export function MediaPreviewModal(props: AnimePreviewModalProps) {
         ...rest
     } = props
 
-    const [info, setInfo] = useAtom(__mediaPreview_mediaIdAtom)
-    const previousInfo = usePrevious(info)
+    const info = useAtomValue(currentMediaPreviewAtom)
+    const canGoBack = useAtomValue(canGoBackInMediaPreviewAtom)
+    const goBack = useSetAtom(goBackInMediaPreviewAtom)
+    const closePreview = useSetAtom(closeMediaPreviewAtom)
+
+    const actionsRef = React.useRef<HTMLDivElement>(null)
 
     const pathname = usePathname()
 
     React.useEffect(() => {
-        setInfo(undefined)
+        closePreview()
     }, [pathname])
+
+    React.useLayoutEffect(() => {
+        // The modal's content scrolls inside its parent
+        actionsRef.current?.closest(".UI-Modal__content")?.parentElement?.scrollTo({ top: 0 })
+    }, [info])
 
     return (
         <>
             <Modal
                 open={!!info}
-                onOpenChange={v => setInfo(prev => v ? prev : undefined)}
+                onOpenChange={v => !v && closePreview()}
+                // Also reached with the Back button on Android TV
+                onEscapeKeyDown={e => {
+                    if (!canGoBack) return
+                    e.preventDefault()
+                    goBack()
+                }}
                 contentClass="max-w-7xl relative bg-[--background]"
                 overlayClass="bg-gray-800/80"
                 hideCloseButton
                 {...rest}
             >
 
-                {info && <div className="z-[12] absolute right-2 top-2 flex gap-2 items-center">
-                    {(!!previousInfo && previousInfo.mediaId !== info.mediaId) && <IconButton
+                {info && <div ref={actionsRef} className="z-[12] absolute right-2 top-2 flex gap-2 items-center">
+                    {canGoBack && <IconButton
+                        aria-label="Back"
                         intent="white-subtle" size="sm" className="rounded-full" icon={<GoArrowLeft />}
-                        onClick={() => {
-                            setInfo(previousInfo)
-                        }}
+                        onClick={goBack}
                     />}
                     <IconButton
+                        aria-label="Close"
                         intent="alert" size="sm" className="rounded-full" icon={<BiX />}
-                        onClick={() => {
-                            setInfo(undefined)
-                        }}
+                        onClick={closePreview}
                     />
                 </div>}
 
-                {info?.type === "anime" && <Anime mediaId={info.mediaId} />}
-                {info?.type === "manga" && <Manga mediaId={info.mediaId} />}
+                {info?.type === "anime" && <Anime key={info.mediaId} mediaId={info.mediaId} />}
+                {info?.type === "manga" && <Manga key={info.mediaId} mediaId={info.mediaId} />}
 
 
             </Modal>
@@ -138,6 +154,8 @@ function Content({ entry, entryLoading, detailsLoading, details, type }: {
 
     const { hasTorrentProvider } = useHasTorrentProvider()
     const { hasDebridService } = useHasDebridService()
+
+    const { setPreviewModalMediaId } = useMediaPreviewModal()
 
     return (
         <ScopeProvider atoms={[__torrentSearch_selectionAtom, __torrentSearch_selectionEpisodeAtom, __torrentSearch_selectedTorrentsAtom]}>
@@ -298,8 +316,18 @@ function Content({ entry, entryLoading, detailsLoading, details, type }: {
                             hideCarousel
                             maxCol={2}
                         />}
-                        {type === "anime" && <RelationsRecommendationsSection entry={entry as Anime_Entry} details={details} maxCol={5} />}
-                        {type === "manga" && <MangaRecommendations entry={entry as Manga_Entry} details={details} maxCol={5} />}
+                        {type === "anime" && <RelationsRecommendationsSection
+                            entry={entry as Anime_Entry}
+                            details={details}
+                            maxCol={5}
+                            onMediaClick={setPreviewModalMediaId}
+                        />}
+                        {type === "manga" && <MangaRecommendations
+                            entry={entry as Manga_Entry}
+                            details={details}
+                            maxCol={5}
+                            onMediaClick={setPreviewModalMediaId}
+                        />}
                     </div>}
                 </div>
 

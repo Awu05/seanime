@@ -162,6 +162,15 @@ export const DEFAULT_MANGA_COLLECTION_PARAMS: CollectionParams<"manga"> = {
 }
 
 
+/** The selected genres and tags may only exist on adult titles, which would leave the list empty once those are hidden. */
+export function setAdultFilter(draft: Pick<CollectionParams<CollectionType>, "isAdult" | "genre" | "tags">, isAdult: boolean) {
+    draft.isAdult = isAdult
+    if (!isAdult) {
+        draft.genre = null
+        draft.tags = null
+    }
+}
+
 function getParamValue<T extends any>(value: T | ""): any {
     if (value === "") return undefined
     if (Array.isArray(value) && value.filter(Boolean).length === 0) return undefined
