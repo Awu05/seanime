@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	Version              = "4.8.31"
+	Version              = "4.8.32"
 	VersionName          = "Hakumei"
 	GcTime               = time.Minute * 30
 	ConfigFileName       = "config.toml"
