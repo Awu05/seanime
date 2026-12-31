@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.30
+
+- ⚡️ Video player: The settings button (playback speed, Skip OP/ED, Auto Next...) is now a gear on desktop instead of a small arrow
+- ⚠️ Android: Since v4.8.29 the app is signed with a new key. If you have v4.8.28 or older, uninstall it and install the app from this release, then enter your server address again. Until then it shows "Update failed" when it starts
+
 ## v4.8.29
 
 - ✨ Video player: Downloaded episodes now play in the same pop-up player as torrent streams instead of opening a separate page. Files the browser can't play are converted by the server when transcoding is on. If a file still fails, the error screen offers the old player page
