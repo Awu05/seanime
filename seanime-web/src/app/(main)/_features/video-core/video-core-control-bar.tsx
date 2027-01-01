@@ -146,11 +146,9 @@ export function VideoCoreVolumeButton() {
     }, [setVolume, setMuted])
 
     const onMuteToggle = React.useCallback(() => {
-        setMuted(p => {
-            if (p && volume === 0) setVolume(0.1)
-            return !p
-        })
-    }, [volume, setVolume, setMuted])
+        if (muted && volume === 0) setVolume(0.1)
+        setMuted(!muted)
+    }, [muted, volume, setVolume, setMuted])
 
     return (
         <MediaCoreVolumeButton

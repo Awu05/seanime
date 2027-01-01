@@ -222,8 +222,12 @@ export const vc_storedMutedAtom = atom(
         const current = get(mediaCorePreferencesAtom)
         const next = typeof newValue === "function" ? newValue(current.muted) : newValue
         set(mediaCorePreferencesAtom, { ...current, muted: next })
+        set(vc_autoplayMutedAtom, false)
     }
 )
+// Muted only because the browser blocked autoplay with sound. Never saved as a preference.
+export const vc_autoplayMutedAtom = atom(false)
+export const vc_shouldBeMutedAtom = atom(get => get(vc_storedMutedAtom) || get(vc_autoplayMutedAtom))
 export const vc_storedPlaybackRateAtom = atom(
     (get) => get(mediaCorePreferencesAtom).playbackRate,
     (get, set, newValue: number | ((prev: number) => number)) => {
