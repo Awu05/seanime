@@ -2,7 +2,7 @@ import { vc_audioManager } from "@/app/(main)/_features/video-core/video-core"
 import { getPreferredHlsQualityLevel } from "@/app/(main)/_features/video-core/_lib/hls-quality"
 import { attemptAutoplay } from "@/app/(main)/_features/video-core/video-core-autoplay"
 import { RollingFailureTracker } from "@/app/(main)/_features/video-core/video-core-rolling-failure-tracker"
-import { vc_autoPlayVideoAtom } from "@/app/(main)/_features/video-core/video-core.atoms"
+import { vc_autoplayMutedAtom, vc_autoPlayVideoAtom } from "@/app/(main)/_features/video-core/video-core.atoms"
 import { logger } from "@/lib/helpers/debug"
 import Hls, { ErrorData, Events, Level } from "hls.js"
 import { atom, useAtomValue } from "jotai"
@@ -87,6 +87,7 @@ export function useVideoCoreHls({
 
     const audioManager = useAtomValue(vc_audioManager)
     const autoPlay = useAtomValue(vc_autoPlayVideoAtom)
+    const setAutoplayMuted = useSetAtom(vc_autoplayMutedAtom)
     // Mirrored into a ref (like preferredQualityRef) so toggling the autoplay setting mid-session
     // takes effect on the current HLS attach - the effect below intentionally doesn't depend on
     // autoPlay directly (deps: [streamUrl, videoElement, streamType]), so its closures would
@@ -302,7 +303,7 @@ export function useVideoCoreHls({
             // to start" signal and fires independently, so it races FRAG_BUFFERED and whichever
             // comes first wins (attemptAutoplay is idempotent via hlsAutoPlayTriggered).
             const onCanPlay = () => {
-                if (autoPlayRef.current) attemptAutoplay(videoElement, hlsAutoPlayTriggered, (msg, err) => hlsLog.error(msg, err))
+                if (autoPlayRef.current) attemptAutoplay(videoElement, hlsAutoPlayTriggered, (msg, err) => hlsLog.error(msg, err), () => setAutoplayMuted(true))
             }
             videoElement.addEventListener("canplay", onCanPlay)
 
@@ -380,7 +381,7 @@ export function useVideoCoreHls({
                 // registered above - whichever fires first wins).
                 if (autoPlayRef.current && !hlsAutoPlayTriggered.current) {
                     hls.once(Events.FRAG_BUFFERED, () => {
-                        attemptAutoplay(videoElement, hlsAutoPlayTriggered, (msg, err) => hlsLog.error(msg, err))
+                        attemptAutoplay(videoElement, hlsAutoPlayTriggered, (msg, err) => hlsLog.error(msg, err), () => setAutoplayMuted(true))
                     })
                 }
             })

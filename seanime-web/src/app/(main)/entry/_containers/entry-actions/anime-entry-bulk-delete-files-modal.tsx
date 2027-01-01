@@ -58,7 +58,8 @@ function Content({ entry }: { entry: Anime_Entry }) {
             if (filepaths.length === 0) return
 
             deleteFiles({ paths: filepaths }, {
-                onSuccess: () => {
+                // Close on failure too: refetching the entry would select every remaining file again
+                onSettled: () => {
                     setOpen(false)
                 },
             })

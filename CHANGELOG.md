@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## v4.8.33
+
+- 🦺 Video player: When the browser blocks autoplay with sound, the video still starts muted, but the sound now comes back on your first click or key press. The video is no longer muted when it fails to start for another reason
+- 🦺 Video player: The mute button, the mute key and the volume slider work on the first try after the video was muted automatically. Before, the first click did nothing and could leave later videos muted
+- 🦺 Library: When some files can't be deleted, the ones that were deleted are removed from your library, and the error names each file that failed and why
+- ⚠️ Android: Since v4.8.29 the app is signed with a new key. If you have v4.8.28 or older, uninstall it and install the app from this release, then enter your server address again. Until then it shows "Update failed" when it starts
+
 ## v4.8.32
 
 - ⚡️ Preview: Clicking a related or recommended title in the preview popup opens it in the same popup instead of leaving the page. The back button goes through every title you opened, and so do Escape and the Back button on Android TV

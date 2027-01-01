@@ -56,7 +56,7 @@ import {
     VideoCoreTimestamp,
     VideoCoreVolumeButton,
 } from "@/app/(main)/_features/video-core/video-core-control-bar"
-import { attemptAutoplay } from "@/app/(main)/_features/video-core/video-core-autoplay"
+import { attemptAutoplay, onFirstUserGesture } from "@/app/(main)/_features/video-core/video-core-autoplay"
 import { VideoCoreDrawer } from "@/app/(main)/_features/video-core/video-core-drawer"
 import { useCloseRequest } from "@/app/(main)/_features/video-core/video-core-close-request"
 import { useVideoCoreSetupEvents } from "@/app/(main)/_features/video-core/video-core-events"
@@ -102,12 +102,13 @@ import { VideoCoreTopPlaybackInfo, VideoCoreTopSection } from "@/app/(main)/_fea
 import { VideoCoreWatchPartyChat } from "@/app/(main)/_features/video-core/video-core-watch-party-chat"
 import {
     vc_autoNextAtom,
+    vc_autoplayMutedAtom,
     vc_autoPlayVideoAtom,
     vc_autoSkipOPEDAtom,
     vc_beautifyImageAtom,
     vc_settings,
     vc_showStatsForNerdsAtom,
-    vc_storedMutedAtom,
+    vc_shouldBeMutedAtom,
     vc_storedPlaybackRateAtom,
     vc_storedVolumeAtom,
     VideoCore_VideoPlaybackInfo,
@@ -378,7 +379,7 @@ const PlayerContent = React.memo<PlayerContentProps>(({
     const pipManager = useAtomValue(vc_pipManager)
     const action = useSetAtom(vc_dispatchAction)
     const [autoPlay] = useAtom(vc_autoPlayVideoAtom)
-    const [muted] = useAtom(vc_storedMutedAtom)
+    const [muted] = useAtom(vc_shouldBeMutedAtom)
     const showStats = useAtomValue(vc_showStatsForNerdsAtom)
     const isCastingActive = useAtomValue(vc_isCasting)
 
@@ -792,7 +793,8 @@ export function VideoCore(props: VideoCoreProps) {
     const [autoPlay] = useAtom(vc_autoPlayVideoAtom)
     const [autoSkipOpeningOutro] = useAtom(vc_autoSkipOPEDAtom)
     const [volume] = useAtom(vc_storedVolumeAtom)
-    const [muted] = useAtom(vc_storedMutedAtom)
+    const [muted] = useAtom(vc_shouldBeMutedAtom)
+    const [autoplayMuted, setAutoplayMuted] = useAtom(vc_autoplayMutedAtom)
     const [playbackRate, setPlaybackRate] = useAtom(vc_storedPlaybackRateAtom)
 
     const { mutate: cancelDiscordActivity } = useCancelDiscordActivity()
@@ -1621,7 +1623,7 @@ export function VideoCore(props: VideoCoreProps) {
                 // hasSoughtRef above already guarantees this branch runs at most once per stream
                 // load, so a fresh throwaway ref is fine here - attemptAutoplay's own idempotency
                 // guard isn't needed on top of that.
-                attemptAutoplay(videoRef.current, { current: false }, (msg, err) => log.error(msg, err))
+                attemptAutoplay(videoRef.current, { current: false }, (msg, err) => log.error(msg, err), () => setAutoplayMuted(true))
             }
         }
     }
@@ -1645,6 +1647,16 @@ export function VideoCore(props: VideoCoreProps) {
             videoRef.current.muted = muted
         }
     }, [muted, videoRef.current])
+
+    // Turn the sound back on as soon as the browser allows it
+    React.useEffect(() => {
+        if (!autoplayMuted) return
+        const cleanup = onFirstUserGesture(() => setAutoplayMuted(false))
+        return () => {
+            cleanup()
+            setAutoplayMuted(false)
+        }
+    }, [autoplayMuted])
 
     // Handle playback rate changes
     React.useEffect(() => {
