@@ -1547,7 +1547,7 @@ function LibraryExplorerDeleteFileModal(props: LibraryExplorerDeleteFileModalPro
             if (filepaths.length === 0) return
 
             deleteFiles({ paths: filepaths }, {
-                onSuccess: () => {
+                onSettled: () => {
                     onOpenChange(false)
                     refreshMutation.mutate()
                 },
@@ -1643,7 +1643,7 @@ function LibraryExplorerBulkDeleteModal(props: LibraryExplorerBulkDeleteModalPro
             if (filepaths.length === 0) return
 
             deleteFiles({ paths: filepaths }, {
-                onSuccess: () => {
+                onSettled: () => {
                     onOpenChange(false)
                     refreshMutation.mutate()
                 },

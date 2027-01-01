@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"seanime/internal/core"
 	"seanime/internal/database/db_bridge"
 	"seanime/internal/library/anime"
 	"seanime/internal/library/filesystem"
 	"seanime/internal/library_explorer"
+	"strings"
 	"time"
 
 	"github.com/goccy/go-json"
@@ -357,25 +359,14 @@ func (h *Handler) HandleDeleteLocalFiles(c echo.Context) error {
 		return h.RespondWithError(c, err)
 	}
 
-	// Delete the files
-	p := pool.New().WithErrors()
-	for _, lf := range selectedFiles {
-		path := lf.Path
-		p.Go(func() error {
-			err := os.Remove(path)
-			if err != nil {
-				return err
-			}
-			return nil
-		})
-	}
-	if err := p.Wait(); err != nil {
-		return h.RespondWithError(c, err)
+	deletedFiles, deleteErr := removeFilesFromDisk(selectedFiles)
+	if len(deletedFiles) == 0 && deleteErr != nil {
+		return h.RespondWithError(c, deleteErr)
 	}
 
 	// Remove the files from the list
 	lfs = lo.Filter(lfs, func(i *anime.LocalFile, _ int) bool {
-		return !lo.ContainsBy(selectedFiles, func(lf *anime.LocalFile) bool {
+		return !lo.ContainsBy(deletedFiles, func(lf *anime.LocalFile) bool {
 			return lf.HasSamePath(i.Path)
 		})
 	})
@@ -383,14 +374,51 @@ func (h *Handler) HandleDeleteLocalFiles(c echo.Context) error {
 	// Save the local files
 	_, err = db_bridge.SaveLocalFiles(h.App.Database, profileID, lfsId, lfs)
 	if err != nil {
-		return h.RespondWithError(c, err)
+		return h.RespondWithError(c, errors.Join(deleteErr, err))
 	}
 
 	anime.ClearMissingEpisodesCache()
 
 	go h.App.UpdateLibrarySize(true)
 
+	if deleteErr != nil {
+		return h.RespondWithError(c, deleteErr)
+	}
+
 	return h.RespondWithData(c, true)
+}
+
+// removeFilesFromDisk tries to delete every file and returns the ones that were deleted.
+// The error names each file that could not be deleted.
+func removeFilesFromDisk(files []*anime.LocalFile) ([]*anime.LocalFile, error) {
+	errs := make([]error, len(files))
+	p := pool.New()
+	for i, lf := range files {
+		p.Go(func() {
+			errs[i] = os.Remove(lf.Path)
+		})
+	}
+	p.Wait()
+
+	deleted := make([]*anime.LocalFile, 0, len(files))
+	failures := make([]string, 0)
+	for i, lf := range files {
+		err := errs[i]
+		if err == nil {
+			deleted = append(deleted, lf)
+			continue
+		}
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			err = pathErr.Err
+		}
+		failures = append(failures, fmt.Sprintf("%s (%v)", filepath.Base(lf.Path), err))
+	}
+
+	if len(failures) > 0 {
+		return deleted, fmt.Errorf("could not delete %d of %d files: %s", len(failures), len(files), strings.Join(failures, ", "))
+	}
+	return deleted, nil
 }
 
 func localFilesForPaths(lfs []*anime.LocalFile, paths []string) ([]*anime.LocalFile, error) {
